@@ -99,7 +99,10 @@ export default function ProjectsTimelineView({
     return map;
   }, [projects]);
 
-  const isProjectExpanded = (key: string) => expandedProjects[key] !== false;
+  const isProjectExpanded = (key: string) =>
+    selectedProjectId !== "all"
+      ? expandedProjects[key] !== false
+      : expandedProjects[key] === true;
   const isParentExpanded = (id: string) => expandedParents[id] !== false;
 
   const allProjectsExpanded =

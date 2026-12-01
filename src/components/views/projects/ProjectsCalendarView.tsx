@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useMemo, useState } from "react";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -252,6 +253,11 @@ export default function ProjectsCalendarView({
   const [selectedDay, setSelectedDay] = useState<Date>(() => new Date(nowMs));
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
+  const isCalProjectExpanded = (key: string) =>
+    selectedProjectId !== "all"
+      ? expandedProjects[key] !== false
+      : expandedProjects[key] === true;
 
   const [modePref, setModePref] = useUiPref("projects_calendar_mode", "week");
   const [dateModePref, setDateModePref] = useUiPref("projects_calendar_datemode", "span");
@@ -886,28 +892,45 @@ export default function ProjectsCalendarView({
                   const groupName = group.project?.name || t.projects.unassignedProject;
                   const pIdx = group.project ? (projectIndexMap.get(group.project.id) ?? 0) : 0;
                   const borderCls = PROJECT_BORDERS[pIdx % PROJECT_BORDERS.length];
+                  const expanded = isCalProjectExpanded(group.projectKey);
                   return (
                     <div key={`day-grp-${group.projectKey}`} className="space-y-1.5">
-                      <div
-                        className={`px-2.5 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] border-l-4 ${borderCls} flex items-center justify-between`}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedProjects((prev) => ({
+                            ...prev,
+                            [group.projectKey]: !expanded,
+                          }))
+                        }
+                        className={`w-full px-2.5 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] border-l-4 ${borderCls} flex items-center justify-between cursor-pointer hover:border-[var(--brand-stroke)]`}
                       >
-                        <span className="font-heading font-bold text-xs text-[var(--text-ink)] truncate">
-                          {groupName}
-                        </span>
-                        <span className="font-mono-code text-[10px] text-[var(--text-muted)] tnum">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {expanded ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                          )}
+                          <span className="font-heading font-bold text-xs text-[var(--text-ink)] truncate">
+                            {groupName}
+                          </span>
+                        </div>
+                        <span className="font-mono-code text-[10px] text-[var(--text-muted)] tnum shrink-0">
                           {group.completedCount}/{group.totalCount}
                         </span>
-                      </div>
-                      <div className="space-y-1.5">
-                        {group.rows.map(({ task, depth }) => (
-                          <div
-                            key={`day-list-${task.id}`}
-                            style={{ marginLeft: `${Math.min(depth, 2) * 10}px` }}
-                          >
-                            {renderScheduleCard(task, true)}
-                          </div>
-                        ))}
-                      </div>
+                      </button>
+                      {expanded && (
+                        <div className="space-y-1.5">
+                          {group.rows.map(({ task, depth }) => (
+                            <div
+                              key={`day-list-${task.id}`}
+                              style={{ marginLeft: `${Math.min(depth, 2) * 10}px` }}
+                            >
+                              {renderScheduleCard(task, true)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1304,50 +1327,69 @@ export default function ProjectsCalendarView({
                   const groupName = group.project?.name || t.projects.unassignedProject;
                   const pIdx = group.project ? (projectIndexMap.get(group.project.id) ?? 0) : 0;
                   const borderCls = PROJECT_BORDERS[pIdx % PROJECT_BORDERS.length];
+                  const expanded = isCalProjectExpanded(group.projectKey);
                   return (
                     <div
                       key={`mo-foot-${group.projectKey}`}
                       className={`p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] border-l-4 ${borderCls} space-y-2`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-heading font-bold text-xs text-[var(--text-ink)] truncate">
-                          {groupName}
-                        </span>
-                        <span className="font-mono-code text-[9.5px] text-[var(--text-muted)] tnum">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedProjects((prev) => ({
+                            ...prev,
+                            [group.projectKey]: !expanded,
+                          }))
+                        }
+                        className="w-full flex items-center justify-between gap-2 cursor-pointer text-left"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {expanded ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                          )}
+                          <span className="font-heading font-bold text-xs text-[var(--text-ink)] truncate">
+                            {groupName}
+                          </span>
+                        </div>
+                        <span className="font-mono-code text-[9.5px] text-[var(--text-muted)] tnum shrink-0">
                           {group.completedCount}/{group.totalCount}
                         </span>
-                      </div>
-                      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
-                        {group.rows.map(({ task, depth }) => (
-                          <div
-                            key={`mo-foot-item-${task.id}`}
-                            onClick={() => onSelectTask(task)}
-                            style={{ marginLeft: `${Math.min(depth, 2) * 8}px` }}
-                            className="p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--brand-stroke)] cursor-pointer flex items-center justify-between gap-2 text-xs"
-                          >
-                            <span className="truncate font-medium text-[var(--text-ink)]">
-                              {depth > 0 ? "↳ " : ""}
-                              {task.title}
-                            </span>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span
-                                className={`font-mono-code text-[8.5px] font-bold px-1.5 py-0.5 rounded-full border ${getStatusPillClass(
-                                  task.status
-                                )}`}
-                              >
-                                {task.status}
+                      </button>
+                      {expanded && (
+                        <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+                          {group.rows.map(({ task, depth }) => (
+                            <div
+                              key={`mo-foot-item-${task.id}`}
+                              onClick={() => onSelectTask(task)}
+                              style={{ marginLeft: `${Math.min(depth, 2) * 8}px` }}
+                              className="p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--brand-stroke)] cursor-pointer flex items-center justify-between gap-2 text-xs"
+                            >
+                              <span className="truncate font-medium text-[var(--text-ink)]">
+                                {depth > 0 ? "↳ " : ""}
+                                {task.title}
                               </span>
-                              <span
-                                className={`font-mono-code text-[8.5px] font-bold px-1.5 py-0.5 rounded-full border ${getPriorityPillClass(
-                                  task.priority
-                                )}`}
-                              >
-                                {task.priority}
-                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span
+                                  className={`font-mono-code text-[8.5px] font-bold px-1.5 py-0.5 rounded-full border ${getStatusPillClass(
+                                    task.status
+                                  )}`}
+                                >
+                                  {task.status}
+                                </span>
+                                <span
+                                  className={`font-mono-code text-[8.5px] font-bold px-1.5 py-0.5 rounded-full border ${getPriorityPillClass(
+                                    task.priority
+                                  )}`}
+                                >
+                                  {task.priority}
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                        ))}
-                      </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

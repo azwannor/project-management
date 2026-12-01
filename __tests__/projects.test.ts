@@ -6,6 +6,8 @@ import {
   computeSiblingReorderUpdates,
   computeSubtaskStatsByParent,
   computeTaskLoggedSeconds,
+  doesTaskExtendProjectEndDate,
+  toDateOnlyIso,
   wouldCreateTaskCycle,
 } from "../src/lib/project-helpers";
 
@@ -158,5 +160,12 @@ describe("Project & Task Helpers", () => {
 
     const allTaskLanes = buildKanbanProjectLanes(projects, tasks, { mainTasksOnly: false });
     expect(allTaskLanes[0].tasks.map((t) => t.id)).toEqual(["m1", "s1", "s2"]);
+  });
+
+  test("detects when a task target endDate exceeds its parent project endDate", () => {
+    expect(toDateOnlyIso("2026-12-15T00:00:00.000Z")).toBe("2026-12-15");
+    expect(doesTaskExtendProjectEndDate("2026-12-20", "2026-12-15T00:00:00.000Z")).toBe(true);
+    expect(doesTaskExtendProjectEndDate("2026-12-15", "2026-12-15T00:00:00.000Z")).toBe(false);
+    expect(doesTaskExtendProjectEndDate("2026-12-10", "2026-12-15T00:00:00.000Z")).toBe(false);
   });
 });

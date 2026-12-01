@@ -157,7 +157,10 @@ export default function ProjectsTableView({
   }, [tasks, nowMs]);
 
   const isParentExpanded = (id: string) => expandedParents[id] !== false;
-  const isProjectExpanded = (key: string) => expandedProjects[key] !== false;
+  const isProjectExpanded = (key: string) =>
+    selectedProjectId !== "all"
+      ? expandedProjects[key] !== false
+      : expandedProjects[key] === true;
 
   const allProjectsExpanded =
     projectGroups.length > 0 && projectGroups.every((g) => isProjectExpanded(g.projectKey));

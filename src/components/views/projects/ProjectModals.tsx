@@ -19,7 +19,7 @@ import {
 import { format } from "date-fns";
 import { useI18n } from "@/i18n";
 import { formatDurationCompact, formatShortDate } from "@/lib/format";
-import { wouldCreateTaskCycle } from "@/lib/project-helpers";
+import { doesTaskExtendProjectEndDate, wouldCreateTaskCycle } from "@/lib/project-helpers";
 import { ThemedSelect } from "@/components/ui/ThemedSelect";
 import { ThemedDatePicker } from "@/components/ui/ThemedDatePicker";
 import {
@@ -552,6 +552,10 @@ function TaskDetailDrawerInner({
   const [reminding, setReminding] = useState(false);
   const [remindSuccess, setRemindSuccess] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmExtendProject, setConfirmExtendProject] = useState<{
+    projectName: string;
+    projectEndDate: string | Date;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -692,14 +696,10 @@ function TaskDetailDrawerInner({
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) {
-      setError("Task title is required");
-      return;
-    }
+  const submitTaskSave = async (extendProjectEndDate: boolean) => {
     setSaving(true);
     setError(null);
+    setConfirmExtendProject(null);
     try {
       const url = task ? `/api/tasks/${task.id}` : "/api/tasks";
       const method = task ? "PATCH" : "POST";
@@ -721,6 +721,7 @@ function TaskDetailDrawerInner({
           solution: solution.trim() || null,
           attachment,
           attachmentKey,
+          extendProjectEndDate,
         }),
       });
       const json = await res.json();
@@ -735,6 +736,23 @@ function TaskDetailDrawerInner({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) {
+      setError("Task title is required");
+      return;
+    }
+    const targetProject = projectId ? projects.find((p) => p.id === projectId) : null;
+    if (targetProject && doesTaskExtendProjectEndDate(endDate, targetProject.endDate)) {
+      setConfirmExtendProject({
+        projectName: targetProject.name,
+        projectEndDate: targetProject.endDate,
+      });
+      return;
+    }
+    await submitTaskSave(false);
   };
 
   const handleDeleteTask = async () => {
@@ -1217,6 +1235,60 @@ function TaskDetailDrawerInner({
           </div>
         </form>
       </div>
+
+      {confirmExtendProject && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl shadow-2xl p-5 space-y-4">
+            <div className="space-y-1.5">
+              <h4 className="font-heading font-bold text-sm sm:text-base text-[var(--text-ink)]">
+                {t.projects.extendProjectEndTitle}
+              </h4>
+              <p className="text-xs text-[var(--text-ink2)] leading-relaxed">
+                {t.projects.extendProjectEndDesc}
+              </p>
+              <div className="mt-2 p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1 text-xs">
+                <div className="font-semibold text-[var(--text-ink)] truncate">
+                  {confirmExtendProject.projectName}
+                </div>
+                <div className="flex items-center justify-between font-mono-code text-[11px] text-[var(--text-muted)]">
+                  <span>Project End: {formatShortDate(confirmExtendProject.projectEndDate, locale)}</span>
+                  <span className="font-bold text-[var(--brand)]">
+                    Task End: {formatShortDate(endDate, locale)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setConfirmExtendProject(null)}
+                disabled={saving}
+                className="px-3.5 py-1.5 rounded-full text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-ink)] cursor-pointer"
+              >
+                {t.common.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => submitTaskSave(false)}
+                disabled={saving}
+                className="px-3.5 py-1.5 rounded-full border border-[var(--border-strong)] text-xs font-semibold text-[var(--text-ink2)] hover:text-[var(--text-ink)] cursor-pointer disabled:opacity-50"
+              >
+                {t.projects.saveTaskOnly}
+              </button>
+              <button
+                type="button"
+                onClick={() => submitTaskSave(true)}
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white dark:text-[#161A26] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{t.projects.extendProjectAndSave}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

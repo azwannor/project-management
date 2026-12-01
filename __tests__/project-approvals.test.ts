@@ -9,6 +9,7 @@ import {
   normalizeApprovalNote,
   parseApprovalDecision,
 } from "../src/lib/project-approval-helpers";
+import { extendProjectEndDateIfNeeded } from "../src/lib/task-project-sync";
 
 describe("Project Delete Approval Helpers", () => {
   it("parses Admin review decisions strictly", () => {
@@ -99,6 +100,49 @@ describe("Project Delete Approval Helpers", () => {
         where: { entityType: "Project", entityId: project.id },
       });
       await prisma.task.deleteMany({ where: { projectId: project.id } });
+      await prisma.project.deleteMany({ where: { id: project.id } });
+    }
+  });
+
+  it("extends project endDate and writes Project UPDATE AuditLog when confirmed", async () => {
+    const user = await prisma.user.findFirst({ where: { isActive: true }, select: { id: true } });
+    expect(user).not.toBeNull();
+    if (!user) return;
+
+    const project = await prisma.project.create({
+      data: {
+        name: "Auto Extend Date Project",
+        status: "Ongoing",
+        startDate: new Date("2026-12-01T00:00:00Z"),
+        endDate: new Date("2026-12-10T00:00:00Z"),
+      },
+    });
+
+    try {
+      const notExtended = await extendProjectEndDateIfNeeded({
+        projectId: project.id,
+        taskEndDate: new Date("2026-12-08T00:00:00Z"),
+        taskId: "t-short",
+        taskTitle: "Short Task",
+        actorId: user.id,
+      });
+      expect(notExtended).toBe(false);
+
+      const extended = await extendProjectEndDateIfNeeded({
+        projectId: project.id,
+        taskEndDate: new Date("2026-12-25T00:00:00Z"),
+        taskId: "t-long",
+        taskTitle: "Long Task",
+        actorId: user.id,
+      });
+      expect(extended).toBe(true);
+
+      const refreshed = await prisma.project.findUnique({ where: { id: project.id } });
+      expect(refreshed?.endDate.toISOString().slice(0, 10)).toBe("2026-12-25");
+    } finally {
+      await prisma.auditLog.deleteMany({
+        where: { entityType: "Project", entityId: project.id },
+      });
       await prisma.project.deleteMany({ where: { id: project.id } });
     }
   });

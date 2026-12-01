@@ -360,6 +360,10 @@ export interface I18nDict {
     readonly reasonLabel: string;
     readonly reviewNoteLabel: string;
     readonly tasksLinkedLabel: string;
+    readonly extendProjectEndTitle: string;
+    readonly extendProjectEndDesc: string;
+    readonly extendProjectAndSave: string;
+    readonly saveTaskOnly: string;
   };
   readonly settings: {
     readonly tabProfile: string;
@@ -812,6 +816,10 @@ export const en = {
     reasonLabel: "Reason",
     reviewNoteLabel: "Admin note",
     tasksLinkedLabel: "tasks",
+    extendProjectEndTitle: "Extend Project Target End Date?",
+    extendProjectEndDesc: "This task target date exceeds the parent project end date. Automatically update the project end date as well?",
+    extendProjectAndSave: "Update Project & Save Task",
+    saveTaskOnly: "Save Task Only",
   },
   settings: {
     tabProfile: "My Profile",

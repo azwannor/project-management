@@ -450,3 +450,30 @@ export function buildKanbanProjectLanes<
     };
   });
 }
+
+/**
+ * Extract normalized YYYY-MM-DD date string safely without timezone drift on ISO date strings.
+ */
+export function toDateOnlyIso(val: string | Date | null | undefined): string | null {
+  if (!val) return null;
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+  }
+  const d = val instanceof Date ? val : new Date(val);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Return true when a task's target endDate exceeds its parent project's target endDate.
+ */
+export function doesTaskExtendProjectEndDate(
+  taskEndDate: string | Date | null | undefined,
+  projectEndDate: string | Date | null | undefined
+): boolean {
+  const tIso = toDateOnlyIso(taskEndDate);
+  const pIso = toDateOnlyIso(projectEndDate);
+  if (!tIso || !pIso) return false;
+  return tIso > pIso;
+}

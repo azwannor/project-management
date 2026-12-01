@@ -150,7 +150,7 @@ export default function ProjectsKanbanView({
   const [searchQuery, setSearchQuery] = useState("");
   const [executorFilter, setExecutorFilter] = useState("ALL");
   const [mobileStatus, setMobileStatus] = useState<string>("Ongoing");
-  const [collapsedLanes, setCollapsedLanes] = useState<Record<string, boolean>>({});
+  const [expandedLanes, setExpandedLanes] = useState<Record<string, boolean>>({});
 
   const [boardPref, setBoardPref] = useUiPref("projects_kanban_mode", "swimlanes");
   const [subtaskPref, setSubtaskPref] = useUiPref("projects_kanban_subtasks", "all");
@@ -300,17 +300,18 @@ export default function ProjectsKanbanView({
     return groups;
   }, [visibleTasks]);
 
-  const isLaneExpanded = (key: string) => collapsedLanes[key] !== true;
+  const isLaneExpanded = (key: string) =>
+    selectedProjectId !== "all" ? true : expandedLanes[key] === true;
   const allLanesExpanded =
     projectLanes.length > 0 && projectLanes.every((l) => isLaneExpanded(l.projectKey));
 
   const toggleAllLanes = () => {
-    const nextCollapsed = allLanesExpanded;
+    const targetExpanded = !allLanesExpanded;
     const next: Record<string, boolean> = {};
     for (const l of projectLanes) {
-      next[l.projectKey] = nextCollapsed;
+      next[l.projectKey] = targetExpanded;
     }
-    setCollapsedLanes(next);
+    setExpandedLanes(next);
   };
 
   // Pointer-event Drag & Drop across Kanban columns & swimlanes
@@ -752,10 +753,22 @@ export default function ProjectsKanbanView({
     );
   };
 
-  const projectOptions = [
-    { value: "all", label: t.projects.allProjects },
-    ...projects.map((p) => ({ value: p.id, label: p.name })),
-  ];
+  const projectOptions = useMemo(
+    () => [
+      {
+        value: "all",
+        label: `${t.projects.allProjects} (${searchAndExecutorTasks.length})`,
+      },
+      ...projects.map((p) => {
+        const c = projectPillCounts.get(p.id) || { total: 0, done: 0 };
+        return {
+          value: p.id,
+          label: `${p.name} (${c.done}/${c.total})`,
+        };
+      }),
+    ],
+    [t.projects.allProjects, searchAndExecutorTasks.length, projects, projectPillCounts]
+  );
 
   const activeSingleProject =
     selectedProjectId !== "all" ? projects.find((p) => p.id === selectedProjectId) || null : null;
@@ -872,49 +885,6 @@ export default function ProjectsKanbanView({
             )}
           </div>
         </div>
-
-        {/* Row 2: One-Click Project Filter Pills */}
-        {projects.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto md:flex-wrap md:overflow-visible pt-2 border-t border-[var(--border-subtle)]">
-            <button
-              type="button"
-              onClick={() => onSelectProject("all")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
-                selectedProjectId === "all"
-                  ? "bg-[var(--brand-tint)] border-[var(--brand-stroke)] text-[var(--brand)]"
-                  : "bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-ink2)] hover:text-[var(--text-ink)]"
-              }`}
-            >
-              <span>{t.projects.allProjects}</span>
-              <span className="font-mono-code text-[10px] opacity-80 tnum">
-                ({searchAndExecutorTasks.length})
-              </span>
-            </button>
-            {projects.map((proj) => {
-              const c = projectPillCounts.get(proj.id) || { total: 0, done: 0 };
-              const pal = projectPaletteMap.get(proj.id) || FALLBACK_PALETTE;
-              const isSelected = selectedProjectId === proj.id;
-              return (
-                <button
-                  key={`pill-${proj.id}`}
-                  type="button"
-                  onClick={() => onSelectProject(isSelected ? "all" : proj.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
-                    isSelected
-                      ? "bg-[var(--brand-tint)] border-[var(--brand-stroke)] text-[var(--brand)]"
-                      : "bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-ink2)] hover:text-[var(--text-ink)]"
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${pal.dot}`} />
-                  <span className="max-w-[160px] truncate">{proj.name}</span>
-                  <span className="font-mono-code text-[10px] opacity-75 tnum">
-                    {c.done}/{c.total}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {/* Mobile Column Switcher (< md) */}
@@ -978,9 +948,9 @@ export default function ProjectsKanbanView({
                       <button
                         type="button"
                         onClick={() =>
-                          setCollapsedLanes((prev) => ({
+                          setExpandedLanes((prev) => ({
                             ...prev,
-                            [lane.projectKey]: expanded,
+                            [lane.projectKey]: !expanded,
                           }))
                         }
                         aria-label={`Toggle swimlane ${laneName}`}
@@ -995,9 +965,9 @@ export default function ProjectsKanbanView({
                       <button
                         type="button"
                         onClick={() =>
-                          setCollapsedLanes((prev) => ({
+                          setExpandedLanes((prev) => ({
                             ...prev,
-                            [lane.projectKey]: expanded,
+                            [lane.projectKey]: !expanded,
                           }))
                         }
                         className="font-heading font-bold text-[13px] text-[var(--text-ink)] hover:text-[var(--brand)] truncate cursor-pointer"

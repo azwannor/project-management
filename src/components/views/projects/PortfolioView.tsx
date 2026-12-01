@@ -49,9 +49,9 @@ export default function PortfolioView({
 
   const activeProject = useMemo(() => {
     if (selectedProjectId && selectedProjectId !== "all") {
-      return projects.find((p) => p.id === selectedProjectId) || projects[0] || null;
+      return projects.find((p) => p.id === selectedProjectId) || null;
     }
-    return projects[0] || null;
+    return null;
   }, [projects, selectedProjectId]);
 
   const projectTasksMap = useMemo(() => {
@@ -122,7 +122,7 @@ export default function PortfolioView({
           return (
             <div
               key={proj.id}
-              onClick={() => onSelectProject(proj.id)}
+              onClick={() => onSelectProject(isSelected ? "all" : proj.id)}
               className={`bg-[var(--bg-surface)] rounded-2xl p-4 border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                 isSelected
                   ? "border-[var(--brand)] ring-2 ring-[var(--brand)]/15"

@@ -4,6 +4,7 @@ import { requireActiveSession } from "@/lib/api-auth";
 import { collectDescendantTaskIds, wouldCreateTaskCycle } from "@/lib/project-helpers";
 import { closeOpenTimeLogsForTask, openAutoTimeLogForTask } from "@/lib/timelog";
 import { logSettingsAudit } from "@/lib/settings-helpers";
+import { extendProjectEndDateIfNeeded } from "@/lib/task-project-sync";
 
 async function resolveExecutorUsers(executorIdsInput: unknown, executorTextInput: unknown) {
   const explicitIds = Array.isArray(executorIdsInput)
@@ -249,6 +250,17 @@ export async function PATCH(
       }
     }
 
+    let projectEndDateExtended = false;
+    if (body.extendProjectEndDate === true && updatedTask.projectId) {
+      projectEndDateExtended = await extendProjectEndDateIfNeeded({
+        projectId: updatedTask.projectId,
+        taskEndDate: updatedTask.endDate,
+        taskId: updatedTask.id,
+        taskTitle: updatedTask.title,
+        actorId: auth.user.id,
+      });
+    }
+
     await logSettingsAudit({
       actorId: auth.user.id,
       entityType: "Task",
@@ -268,7 +280,7 @@ export async function PATCH(
       orderBy: { startTime: "desc" },
     });
 
-    return NextResponse.json({ ...updatedTask, timeLogs });
+    return NextResponse.json({ ...updatedTask, timeLogs, projectEndDateExtended });
   } catch (error) {
     console.error("Failed to update task:", error);
     return NextResponse.json({ error: "Failed to update task" }, { status: 500 });

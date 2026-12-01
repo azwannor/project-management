@@ -362,6 +362,10 @@ export const id = {
     reasonLabel: "Alasan",
     reviewNoteLabel: "Catatan Admin",
     tasksLinkedLabel: "tugas",
+    extendProjectEndTitle: "Perbarui Target Selesai Proyek?",
+    extendProjectEndDesc: "Target selesai tugas ini melebihi target selesai proyek induknya. Perbarui otomatis target selesai proyek agar mengikuti tugas ini?",
+    extendProjectAndSave: "Perbarui Proyek & Simpan Tugas",
+    saveTaskOnly: "Simpan Tugas Saja",
   },
   settings: {
     tabProfile: "Profil Saya",

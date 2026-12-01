@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/api-auth";
 import { openAutoTimeLogForTask } from "@/lib/timelog";
 import { logSettingsAudit } from "@/lib/settings-helpers";
+import { extendProjectEndDateIfNeeded } from "@/lib/task-project-sync";
 
 async function resolveExecutorUsers(executorIdsInput: unknown, executorTextInput: unknown) {
   const explicitIds = Array.isArray(executorIdsInput)
@@ -172,6 +173,17 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    let projectEndDateExtended = false;
+    if (body.extendProjectEndDate === true && newTask.projectId) {
+      projectEndDateExtended = await extendProjectEndDateIfNeeded({
+        projectId: newTask.projectId,
+        taskEndDate: newTask.endDate,
+        taskId: newTask.id,
+        taskTitle: newTask.title,
+        actorId: auth.user.id,
+      });
+    }
+
     await logSettingsAudit({
       actorId: auth.user.id,
       entityType: "Task",
@@ -180,7 +192,7 @@ export async function POST(request: NextRequest) {
       diffJson: { title: newTask.title, projectId: newTask.projectId, status: newTask.status },
     });
 
-    return NextResponse.json(newTask, { status: 201 });
+    return NextResponse.json({ ...newTask, projectEndDateExtended }, { status: 201 });
   } catch (error) {
     console.error("Failed to create task:", error);
     return NextResponse.json({ error: "Failed to create task" }, { status: 500 });
