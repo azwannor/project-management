@@ -7,6 +7,7 @@ import {
   generateExternalApiKey,
   hashApiKey,
   isAdminUser,
+  logSettingsAudit,
   validateSlaPolicyInput,
 } from "../src/lib/settings-helpers";
 import { classifySupportTicketDueState, classifyTaskDueState } from "../src/lib/cron-helpers";
@@ -155,5 +156,28 @@ describe("Phase 6 Settings, Master Data & Integrations Helpers", () => {
         nowMs
       )
     ).toBe("OVERDUE");
+  });
+
+  it("writes an AuditLog record cleanly via logSettingsAudit and cleans up", async () => {
+    const entityId = `test-project-${Date.now()}`;
+    await logSettingsAudit({
+      actorId: null,
+      entityType: "Project",
+      entityId,
+      action: "DELETE",
+      diffJson: { name: "Audit Test Project", deletedTaskCount: 3 },
+    });
+
+    const created = await prisma.auditLog.findFirst({
+      where: { entityType: "Project", entityId, action: "DELETE" },
+      orderBy: { createdAt: "desc" },
+    });
+
+    expect(created).not.toBeNull();
+    expect(created?.diffJson).toEqual({ name: "Audit Test Project", deletedTaskCount: 3 });
+
+    if (created) {
+      await prisma.auditLog.delete({ where: { id: created.id } });
+    }
   });
 });

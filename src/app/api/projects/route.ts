@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/api-auth";
+import { logSettingsAudit } from "@/lib/settings-helpers";
 
 async function resolveProjectMemberIdsAndNames(
   memberIdsInput: unknown,
@@ -121,6 +122,14 @@ export async function POST(req: Request) {
           include: { user: { select: { id: true, name: true, role: true, jobDesk: true } } },
         },
       },
+    });
+
+    await logSettingsAudit({
+      actorId: auth.user.id,
+      entityType: "Project",
+      entityId: project.id,
+      action: "CREATE",
+      diffJson: { name: project.name, status: project.status },
     });
 
     return NextResponse.json(project, { status: 201 });

@@ -104,6 +104,7 @@ export interface IntegrationDiagnostics {
     entityType: string;
     entityId: string;
     action: string;
+    diffJson?: Record<string, unknown> | null;
     createdAt: string;
     actor?: { name: string; email: string } | null;
   }>;

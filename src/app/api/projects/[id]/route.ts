@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/api-auth";
+import { isAdminUser, logSettingsAudit } from "@/lib/settings-helpers";
 
 async function resolveProjectMemberIdsAndNames(
   memberIdsInput: unknown,
@@ -126,6 +127,19 @@ export async function PATCH(
       });
     });
 
+    await logSettingsAudit({
+      actorId: auth.user.id,
+      entityType: "Project",
+      entityId: id,
+      action: "UPDATE",
+      diffJson: {
+        prevName: existing.name,
+        nextName: project.name,
+        prevStatus: existing.status,
+        nextStatus: project.status,
+      },
+    });
+
     return NextResponse.json(project);
   } catch (error) {
     console.error("Failed to update project:", error);
@@ -141,6 +155,12 @@ export async function DELETE(
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!isAdminUser(auth.user)) {
+    return NextResponse.json(
+      { error: "Forbidden. Only Admins can delete projects." },
+      { status: 403 }
+    );
+  }
 
   try {
     const { id } = await params;
@@ -149,16 +169,25 @@ export async function DELETE(
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    await prisma.$transaction(async (tx) => {
+    const deletedTaskCount = await prisma.$transaction(async (tx) => {
       // Clear parentId links within the project first, then remove project tasks cleanly
       await tx.task.updateMany({
         where: { projectId: id },
         data: { parentId: null },
       });
-      await tx.task.deleteMany({
+      const delTasks = await tx.task.deleteMany({
         where: { projectId: id },
       });
       await tx.project.delete({ where: { id } });
+      return delTasks.count;
+    });
+
+    await logSettingsAudit({
+      actorId: auth.user.id,
+      entityType: "Project",
+      entityId: id,
+      action: "DELETE",
+      diffJson: { name: existing.name, deletedTaskCount },
     });
 
     return NextResponse.json({ success: true });

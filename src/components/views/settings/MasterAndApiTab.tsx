@@ -15,6 +15,7 @@ import {
   RefreshCw,
   HardDrive,
   Clock,
+  History,
   ChevronDown,
   ChevronRight,
   Save,
@@ -1074,6 +1075,76 @@ export default function MasterAndApiTab(props: MasterAndApiTabProps) {
                 ))
               )}
             </div>
+          </div>
+
+          {/* Recent Audit Trail */}
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[22px] p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-[var(--brand)]" />
+                <h3 className="font-heading font-bold text-[15px] text-[var(--text-ink)]">
+                  {t.settings.auditLogTitle}
+                </h3>
+              </div>
+              <span className="text-[11px] font-mono-code text-[var(--text-muted)]">
+                {(diag?.recentAudits ?? []).length}
+              </span>
+            </div>
+
+            {!diag ? (
+              <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                {t.common.loading}
+              </div>
+            ) : diag.recentAudits.length === 0 ? (
+              <div className="text-xs text-[var(--text-muted)] py-3 text-center">
+                {t.settings.noAuditLogsYet}
+              </div>
+            ) : (
+              <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                {diag.recentAudits.map((audit) => {
+                  const isDelete = audit.action === "DELETE";
+                  const label =
+                    typeof audit.diffJson?.name === "string"
+                      ? audit.diffJson.name
+                      : typeof audit.diffJson?.title === "string"
+                        ? audit.diffJson.title
+                        : audit.entityId;
+                  return (
+                    <div
+                      key={audit.id}
+                      className="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-[var(--bg-muted)]/60 border border-[var(--border-subtle)] text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono-code font-semibold ${
+                              isDelete
+                                ? "bg-[var(--err-bg)] text-[var(--err)]"
+                                : "bg-[var(--bg-surface)] text-[var(--brand)]"
+                            }`}
+                          >
+                            {audit.action}
+                          </span>
+                          <span className="font-semibold text-[var(--text-ink)]">
+                            {audit.entityType}
+                          </span>
+                          <span className="text-[var(--text-muted)] truncate max-w-[180px]">
+                            {label}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                          {audit.actor ? `${audit.actor.name} (${audit.actor.email})` : "System"}
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono-code text-[var(--text-muted)] shrink-0">
+                        {new Date(audit.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

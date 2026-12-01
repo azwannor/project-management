@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/api-auth";
 import { openAutoTimeLogForTask } from "@/lib/timelog";
+import { logSettingsAudit } from "@/lib/settings-helpers";
 
 async function resolveExecutorUsers(executorIdsInput: unknown, executorTextInput: unknown) {
   const explicitIds = Array.isArray(executorIdsInput)
@@ -170,6 +171,14 @@ export async function POST(request: NextRequest) {
         },
       });
     }
+
+    await logSettingsAudit({
+      actorId: auth.user.id,
+      entityType: "Task",
+      entityId: newTask.id,
+      action: "CREATE",
+      diffJson: { title: newTask.title, projectId: newTask.projectId, status: newTask.status },
+    });
 
     return NextResponse.json(newTask, { status: 201 });
   } catch (error) {

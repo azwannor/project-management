@@ -57,6 +57,7 @@ export function ProjectFormModal(props: {
   isOpen: boolean;
   project: ProjectRecord | null;
   users: UserRecord[];
+  isAdmin?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -66,6 +67,7 @@ export function ProjectFormModal(props: {
       key={props.project?.id || "new-project"}
       project={props.project}
       users={props.users}
+      isAdmin={props.isAdmin ?? false}
       onClose={props.onClose}
       onSaved={props.onSaved}
     />
@@ -87,11 +89,13 @@ function resolveInitialProjectMembers(project: ProjectRecord | null, users: User
 function ProjectFormModalInner({
   project,
   users,
+  isAdmin,
   onClose,
   onSaved,
 }: {
   project: ProjectRecord | null;
   users: UserRecord[];
+  isAdmin: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -111,6 +115,7 @@ function ProjectFormModalInner({
   );
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDeleteName, setConfirmDeleteName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const toggleMember = (uid: string) => {
@@ -282,21 +287,35 @@ function ProjectFormModalInner({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+          <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
             {project ? (
-              confirmDelete ? (
-                <div className="flex items-center gap-1.5">
+              !isAdmin ? (
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {t.projects.adminOnlyDeleteNote}
+                </span>
+              ) : confirmDelete ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={confirmDeleteName}
+                    onChange={(e) => setConfirmDeleteName(e.target.value)}
+                    placeholder={t.projects.typeProjectNameConfirm}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--bg-muted)] border border-[var(--err-stroke)] text-xs text-[var(--text-primary)] w-48 focus:outline-none focus:border-[var(--err)]"
+                  />
                   <button
                     type="button"
                     onClick={handleDelete}
-                    disabled={saving}
-                    className="px-3 py-1.5 rounded-full bg-[var(--err)] text-white dark:text-[#161A26] text-xs font-semibold cursor-pointer"
+                    disabled={saving || confirmDeleteName.trim() !== project.name.trim()}
+                    className="px-3 py-1.5 rounded-full bg-[var(--err)] text-white dark:text-[#161A26] text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {t.projects.confirmDeleteTitle}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmDelete(false)}
+                    onClick={() => {
+                      setConfirmDelete(false);
+                      setConfirmDeleteName("");
+                    }}
                     className="px-2.5 py-1.5 rounded-full text-xs text-[var(--text-muted)] cursor-pointer"
                   >
                     {t.common.cancel}
@@ -305,7 +324,10 @@ function ProjectFormModalInner({
               ) : (
                 <button
                   type="button"
-                  onClick={() => setConfirmDelete(true)}
+                  onClick={() => {
+                    setConfirmDelete(true);
+                    setConfirmDeleteName("");
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--err-bg)] border border-[var(--err-stroke)] text-[var(--err)] text-xs font-semibold cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/api-auth";
 import { collectDescendantTaskIds, wouldCreateTaskCycle } from "@/lib/project-helpers";
 import { closeOpenTimeLogsForTask, openAutoTimeLogForTask } from "@/lib/timelog";
+import { logSettingsAudit } from "@/lib/settings-helpers";
 
 async function resolveExecutorUsers(executorIdsInput: unknown, executorTextInput: unknown) {
   const explicitIds = Array.isArray(executorIdsInput)
@@ -248,6 +249,19 @@ export async function PATCH(
       }
     }
 
+    await logSettingsAudit({
+      actorId: auth.user.id,
+      entityType: "Task",
+      entityId: updatedTask.id,
+      action: "UPDATE",
+      diffJson: {
+        title: updatedTask.title,
+        projectId: updatedTask.projectId,
+        prevStatus: existingTask.status,
+        nextStatus: updatedTask.status,
+      },
+    });
+
     const timeLogs = await prisma.timeLog.findMany({
       where: { taskId: updatedTask.id },
       include: { user: { select: { id: true, name: true, photo: true } } },
@@ -273,10 +287,11 @@ export async function DELETE(
   try {
     const { id } = await params;
     const allTasks = await prisma.task.findMany({
-      select: { id: true, parentId: true },
+      select: { id: true, parentId: true, title: true, projectId: true },
     });
 
-    if (!allTasks.some((t) => t.id === id)) {
+    const targetTask = allTasks.find((t) => t.id === id);
+    if (!targetTask) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
     }
 
@@ -291,6 +306,18 @@ export async function DELETE(
       await tx.task.deleteMany({
         where: { id: { in: idsToDelete } },
       });
+    });
+
+    await logSettingsAudit({
+      actorId: auth.user.id,
+      entityType: "Task",
+      entityId: id,
+      action: "DELETE",
+      diffJson: {
+        title: targetTask.title,
+        projectId: targetTask.projectId,
+        deletedCount: idsToDelete.length,
+      },
     });
 
     return NextResponse.json({ message: "Task deleted successfully", deletedCount: idsToDelete.length });

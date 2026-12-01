@@ -49,7 +49,7 @@ export async function GET() {
     prisma.supportTicket.count({ where: { status: { in: ["Not Started", "Ongoing"] } } }),
     prisma.auditLog.findMany({
       orderBy: { createdAt: "desc" },
-      take: 8,
+      take: 25,
       include: { actor: { select: { name: true, email: true } } },
     }),
   ]);

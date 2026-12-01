@@ -334,6 +334,8 @@ export interface I18nDict {
     readonly calMonth: string;
     readonly calTeam: string;
     readonly calActiveSchedule: string;
+    readonly typeProjectNameConfirm: string;
+    readonly adminOnlyDeleteNote: string;
   };
   readonly settings: {
     readonly tabProfile: string;
@@ -419,6 +421,8 @@ export interface I18nDict {
     readonly sourceAppLabel: string;
     readonly revokeKey: string;
     readonly activateKey: string;
+    readonly auditLogTitle: string;
+    readonly noAuditLogsYet: string;
   };
 }
 
@@ -758,6 +762,8 @@ export const en = {
     calMonth: "Month",
     calTeam: "Team",
     calActiveSchedule: "Daily Schedule & Tasks",
+    typeProjectNameConfirm: "Type exact project name to confirm",
+    adminOnlyDeleteNote: "Only Admin can delete projects",
   },
   settings: {
     tabProfile: "My Profile",
@@ -843,5 +849,7 @@ export const en = {
     sourceAppLabel: "Source App (e.g. Sistem AI)",
     revokeKey: "Revoke",
     activateKey: "Activate",
+    auditLogTitle: "Recent Audit Trail",
+    noAuditLogsYet: "No audit logs recorded yet.",
   },
 } as const satisfies I18nDict;

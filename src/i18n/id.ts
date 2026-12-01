@@ -336,6 +336,8 @@ export const id = {
     calMonth: "Bulan",
     calTeam: "Tim",
     calActiveSchedule: "Jadwal & Tugas Harian",
+    typeProjectNameConfirm: "Ketik nama proyek persis untuk konfirmasi",
+    adminOnlyDeleteNote: "Hanya Admin yang dapat menghapus proyek",
   },
   settings: {
     tabProfile: "Profil Saya",
@@ -421,5 +423,7 @@ export const id = {
     sourceAppLabel: "Aplikasi Sumber (mis. Sistem AI)",
     revokeKey: "Cabut",
     activateKey: "Aktifkan",
+    auditLogTitle: "Riwayat Audit Terbaru",
+    noAuditLogsYet: "Belum ada catatan audit.",
   },
 } as const satisfies I18nDict;

@@ -499,6 +499,7 @@ export default function ProjectDashboardClient({
         isOpen={projectModalOpen}
         project={editingProject}
         users={users}
+        isAdmin={initialData.currentUser?.role?.toLowerCase() === "admin"}
         onClose={() => {
           setProjectModalOpen(false);
           setEditingProject(null);
