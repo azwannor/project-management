@@ -89,6 +89,39 @@ export default function ProjectDashboardClient({
 
   const [nowMs, setNowMs] = useState<number>(() => new Date(initialData.generatedAtIso).getTime());
 
+  // Session-persistent hierarchy expansion state (resets on initial entry or browser refresh, preserved across tab switches)
+  const [portfolioProjectId, setPortfolioProjectId] = useState<string | null>(() =>
+    urlProjectId && urlProjectId !== "all" ? urlProjectId : null
+  );
+  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>(() =>
+    urlProjectId && urlProjectId !== "all" ? { [urlProjectId]: true } : {}
+  );
+  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
+  const [kanbanMainTasksOnly, setKanbanMainTasksOnly] = useState<boolean>(true);
+
+  const toggleProjectExpanded = (projectKey: string) => {
+    setExpandedProjects((prev) => ({
+      ...prev,
+      [projectKey]:
+        selectedProjectId !== "all" ? prev[projectKey] === false : prev[projectKey] !== true,
+    }));
+  };
+
+  const setProjectsExpandedBulk = (keys: string[], expanded: boolean) => {
+    setExpandedProjects((prev) => {
+      const next = { ...prev };
+      for (const k of keys) next[k] = expanded;
+      return next;
+    });
+  };
+
+  const toggleParentExpanded = (taskId: string) => {
+    setExpandedParents((prev) => ({
+      ...prev,
+      [taskId]: prev[taskId] !== true,
+    }));
+  };
+
   // Modals & Drawers
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectRecord | null>(null);
@@ -404,8 +437,10 @@ export default function ProjectDashboardClient({
           projects={projects}
           tasks={allTasks}
           users={users}
-          selectedProjectId={selectedProjectId}
-          onSelectProject={setSelectedProjectId}
+          selectedProjectId={portfolioProjectId}
+          expandedParents={expandedParents}
+          onSelectProject={setPortfolioProjectId}
+          onToggleParent={toggleParentExpanded}
           onEditProject={(proj) => {
             setEditingProject(proj);
             setProjectModalOpen(true);
@@ -428,7 +463,12 @@ export default function ProjectDashboardClient({
           projects={projects}
           tasks={allTasks}
           selectedProjectId={selectedProjectId}
+          expandedProjects={expandedProjects}
+          expandedParents={expandedParents}
           onSelectProject={setSelectedProjectId}
+          onToggleProject={toggleProjectExpanded}
+          onSetExpandedProjects={setProjectsExpandedBulk}
+          onToggleParent={toggleParentExpanded}
           onSelectTask={(tk) => {
             setSelectedTaskId(tk.id);
             setTaskDrawerOpen(true);
@@ -462,7 +502,12 @@ export default function ProjectDashboardClient({
           tasks={allTasks}
           users={users}
           selectedProjectId={selectedProjectId}
+          expandedProjects={expandedProjects}
+          mainTasksOnly={kanbanMainTasksOnly}
           onSelectProject={setSelectedProjectId}
+          onToggleProject={toggleProjectExpanded}
+          onSetExpandedProjects={setProjectsExpandedBulk}
+          onSetMainTasksOnly={setKanbanMainTasksOnly}
           onSelectTask={(tk) => {
             setSelectedTaskId(tk.id);
             setTaskDrawerOpen(true);
@@ -487,7 +532,12 @@ export default function ProjectDashboardClient({
           projects={projects}
           tasks={allTasks}
           selectedProjectId={selectedProjectId}
+          expandedProjects={expandedProjects}
+          expandedParents={expandedParents}
           onSelectProject={setSelectedProjectId}
+          onToggleProject={toggleProjectExpanded}
+          onSetExpandedProjects={setProjectsExpandedBulk}
+          onToggleParent={toggleParentExpanded}
           onSelectTask={(tk) => {
             setSelectedTaskId(tk.id);
             setTaskDrawerOpen(true);
@@ -507,7 +557,11 @@ export default function ProjectDashboardClient({
           tasks={allTasks}
           users={users}
           selectedProjectId={selectedProjectId}
+          expandedProjects={expandedProjects}
+          expandedParents={expandedParents}
           onSelectProject={setSelectedProjectId}
+          onToggleProject={toggleProjectExpanded}
+          onToggleParent={toggleParentExpanded}
           onSelectTask={(tk) => {
             setSelectedTaskId(tk.id);
             setTaskDrawerOpen(true);

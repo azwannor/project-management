@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   ChevronDown,
   ChevronRight,
   Clock,
+  CornerDownRight,
   Edit3,
   FolderKanban,
   Plus,
@@ -12,7 +13,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { formatDurationCompact, formatShortDate } from "@/lib/format";
-import { buildFlatTaskTree } from "@/lib/project-helpers";
+import { areTaskAncestorsExpanded, buildFlatTaskTree } from "@/lib/project-helpers";
 import {
   type ProjectRecord,
   type TaskRecord,
@@ -25,8 +26,10 @@ interface PortfolioViewProps {
   projects: ProjectRecord[];
   tasks: TaskRecord[];
   users: UserRecord[];
-  selectedProjectId: string;
-  onSelectProject: (id: string) => void;
+  selectedProjectId: string | null;
+  expandedParents: Record<string, boolean>;
+  onSelectProject: (id: string | null) => void;
+  onToggleParent: (taskId: string) => void;
   onEditProject: (p: ProjectRecord) => void;
   onCreateTaskInProject: (projectId: string) => void;
   onSelectTask: (t: TaskRecord) => void;
@@ -38,14 +41,15 @@ export default function PortfolioView({
   tasks,
   users,
   selectedProjectId,
+  expandedParents,
   onSelectProject,
+  onToggleParent,
   onEditProject,
   onCreateTaskInProject,
   onSelectTask,
   nowMs,
 }: PortfolioViewProps) {
   const { locale, t } = useI18n();
-  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
 
   const activeProject = useMemo(() => {
     if (selectedProjectId && selectedProjectId !== "all") {
@@ -98,8 +102,12 @@ export default function PortfolioView({
   );
 
   const flatProjectTree = useMemo(() => buildFlatTaskTree(activeTasks), [activeTasks]);
+  const activeTaskById = useMemo(
+    () => new Map(activeTasks.map((tk) => [tk.id, tk])),
+    [activeTasks]
+  );
 
-  const isParentExpanded = (id: string) => expandedParents[id] !== false;
+  const isParentExpanded = (id: string) => expandedParents[id] === true;
 
   return (
     <div className="space-y-4">
@@ -122,7 +130,7 @@ export default function PortfolioView({
           return (
             <div
               key={proj.id}
-              onClick={() => onSelectProject(isSelected ? "all" : proj.id)}
+              onClick={() => onSelectProject(isSelected ? null : proj.id)}
               className={`bg-[var(--bg-surface)] rounded-2xl p-4 border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                 isSelected
                   ? "border-[var(--brand)] ring-2 ring-[var(--brand)]/15"
@@ -296,7 +304,7 @@ export default function PortfolioView({
             ) : (
               <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl bg-[var(--bg-canvas)] overflow-hidden">
                 {flatProjectTree.map(({ task, depth, childCount }) => {
-                  if (depth > 0 && task.parentId && !isParentExpanded(task.parentId)) {
+                  if (!areTaskAncestorsExpanded(task, activeTaskById, expandedParents)) {
                     return null;
                   }
                   const secs = getTotalTaskSeconds(task, nowMs);
@@ -306,22 +314,21 @@ export default function PortfolioView({
                       onClick={() => onSelectTask(task)}
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-[var(--bg-subtle)]/60 transition-colors cursor-pointer text-xs"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {depth > 0 ? (
-                          <span className="font-mono-code text-[var(--text-muted)] pl-4 shrink-0">
-                            |--
-                          </span>
-                        ) : childCount > 0 ? (
+                      <div
+                        className="flex items-center gap-2 min-w-0"
+                        style={{ paddingLeft: `${depth * 18}px` }}
+                      >
+                        {depth > 0 && (
+                          <CornerDownRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                        )}
+                        {childCount > 0 ? (
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setExpandedParents((p) => ({
-                                ...p,
-                                [task.id]: !isParentExpanded(task.id),
-                              }));
+                              onToggleParent(task.id);
                             }}
-                            className="p-0.5 text-[var(--text-muted)] hover:text-[var(--brand)]"
+                            className="p-0.5 text-[var(--text-muted)] hover:text-[var(--brand)] cursor-pointer shrink-0"
                           >
                             {isParentExpanded(task.id) ? (
                               <ChevronDown className="w-3.5 h-3.5" />
@@ -329,12 +336,17 @@ export default function PortfolioView({
                               <ChevronRight className="w-3.5 h-3.5" />
                             )}
                           </button>
-                        ) : (
+                        ) : depth === 0 ? (
                           <span className="w-4 shrink-0" />
-                        )}
+                        ) : null}
                         <span className="font-medium text-[var(--text-ink)] truncate">
                           {task.title}
                         </span>
+                        {childCount > 0 && (
+                          <span className="font-mono-code text-[9.5px] px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-muted)] shrink-0 tnum">
+                            {childCount}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2.5 shrink-0 font-mono-code text-[10px] tnum">

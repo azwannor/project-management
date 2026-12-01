@@ -21,6 +21,7 @@ import {
 import { useI18n } from "@/i18n";
 import { formatDurationCompact, formatShortDate } from "@/lib/format";
 import {
+  areTaskAncestorsExpanded,
   buildProjectGroupedTaskTrees,
   type ReorderDropMode,
   wouldCreateTaskCycle,
@@ -44,7 +45,12 @@ interface ProjectsTableViewProps {
   projects: ProjectRecord[];
   tasks: TaskRecord[];
   selectedProjectId: string;
+  expandedProjects: Record<string, boolean>;
+  expandedParents: Record<string, boolean>;
   onSelectProject: (id: string) => void;
+  onToggleProject: (projectKey: string) => void;
+  onSetExpandedProjects: (keys: string[], expanded: boolean) => void;
+  onToggleParent: (taskId: string) => void;
   onSelectTask: (t: TaskRecord) => void;
   onAddSubtask: (parentTask: TaskRecord) => void;
   onCreateTaskInProject?: (projectId: string) => void;
@@ -76,7 +82,12 @@ export default function ProjectsTableView({
   projects,
   tasks,
   selectedProjectId,
+  expandedProjects,
+  expandedParents,
   onSelectProject,
+  onToggleProject,
+  onSetExpandedProjects,
+  onToggleParent,
   onSelectTask,
   onAddSubtask,
   onCreateTaskInProject,
@@ -91,8 +102,6 @@ export default function ProjectsTableView({
   const { locale, t } = useI18n();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
-  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
   const [dragSession, setDragSession] = useState<{
     taskId: string;
     title: string;
@@ -151,12 +160,17 @@ export default function ProjectsTableView({
     [projects, filteredTasks]
   );
 
+  const filteredTaskById = useMemo(
+    () => new Map(filteredTasks.map((tk) => [tk.id, tk])),
+    [filteredTasks]
+  );
+
   const runningTimerSeconds = useMemo(() => {
     const active = tasks.find((tk) => Boolean(getActiveOpenTimeLog(tk)));
     return active ? getTotalTaskSeconds(active, nowMs) : 0;
   }, [tasks, nowMs]);
 
-  const isParentExpanded = (id: string) => expandedParents[id] !== false;
+  const isParentExpanded = (id: string) => expandedParents[id] === true;
   const isProjectExpanded = (key: string) =>
     selectedProjectId !== "all"
       ? expandedProjects[key] !== false
@@ -166,12 +180,10 @@ export default function ProjectsTableView({
     projectGroups.length > 0 && projectGroups.every((g) => isProjectExpanded(g.projectKey));
 
   const toggleAllProjects = () => {
-    const targetState = !allProjectsExpanded;
-    const next: Record<string, boolean> = {};
-    for (const g of projectGroups) {
-      next[g.projectKey] = targetState;
-    }
-    setExpandedProjects(next);
+    onSetExpandedProjects(
+      projectGroups.map((g) => g.projectKey),
+      !allProjectsExpanded
+    );
   };
 
   const updateDropTarget = (next: DropTargetState) => {
@@ -547,12 +559,7 @@ export default function ProjectsTableView({
                               <div className="flex items-center gap-2 min-w-0">
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setExpandedProjects((prev) => ({
-                                      ...prev,
-                                      [group.projectKey]: !projectExpanded,
-                                    }))
-                                  }
+                                  onClick={() => onToggleProject(group.projectKey)}
                                   className="p-1 rounded-md text-[var(--text-ink2)] hover:text-[var(--brand)] hover:bg-[var(--bg-surface)] cursor-pointer shrink-0"
                                   aria-label={`Toggle ${groupName}`}
                                 >
@@ -567,12 +574,7 @@ export default function ProjectsTableView({
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setExpandedProjects((prev) => ({
-                                      ...prev,
-                                      [group.projectKey]: !projectExpanded,
-                                    }))
-                                  }
+                                  onClick={() => onToggleProject(group.projectKey)}
                                   className="font-heading font-bold text-[12.5px] text-[var(--text-ink)] hover:text-[var(--brand)] truncate cursor-pointer"
                                 >
                                   {groupName}
@@ -615,7 +617,7 @@ export default function ProjectsTableView({
                         {/* Nested Main Tasks & Subtasks Under Project */}
                         {projectExpanded &&
                           group.rows.map(({ task, depth, childCount }) => {
-                            if (depth > 0 && task.parentId && !isParentExpanded(task.parentId)) {
+                            if (!areTaskAncestorsExpanded(task, filteredTaskById, expandedParents)) {
                               return null;
                             }
                             const execNames = getTaskExecutorNames(task);
@@ -667,18 +669,14 @@ export default function ProjectsTableView({
                                     >
                                       <GripVertical className="w-3.5 h-3.5" />
                                     </button>
-                                    {depth > 0 ? (
+                                    {depth > 0 && (
                                       <CornerDownRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                                    ) : childCount > 0 ? (
+                                    )}
+                                    {childCount > 0 ? (
                                       <button
                                         type="button"
-                                        onClick={() =>
-                                          setExpandedParents((p) => ({
-                                            ...p,
-                                            [task.id]: !isParentExpanded(task.id),
-                                          }))
-                                        }
-                                        className="p-0.5 text-[var(--text-muted)] hover:text-[var(--brand)] cursor-pointer"
+                                        onClick={() => onToggleParent(task.id)}
+                                        className="p-0.5 text-[var(--text-muted)] hover:text-[var(--brand)] cursor-pointer shrink-0"
                                       >
                                         {isParentExpanded(task.id) ? (
                                           <ChevronDown className="w-3.5 h-3.5" />
@@ -686,9 +684,9 @@ export default function ProjectsTableView({
                                           <ChevronRight className="w-3.5 h-3.5" />
                                         )}
                                       </button>
-                                    ) : (
+                                    ) : depth === 0 ? (
                                       <span className="w-4 shrink-0" />
-                                    )}
+                                    ) : null}
                                     <button
                                       type="button"
                                       onClick={() => onSelectTask(task)}
@@ -858,10 +856,20 @@ export default function ProjectsTableView({
       <div className="md:hidden space-y-3">
         {projectGroups.map((group) => {
           const groupName = group.project?.name || t.projects.unassignedProject;
+          const projectExpanded = isProjectExpanded(group.projectKey);
           return (
             <div key={`mob-proj-${group.projectKey}`} className="space-y-2">
-              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-l-4 border-l-[var(--brand)]">
+              <button
+                type="button"
+                onClick={() => onToggleProject(group.projectKey)}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-l-4 border-l-[var(--brand)] cursor-pointer text-left"
+              >
                 <div className="flex items-center gap-2 min-w-0">
+                  {projectExpanded ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                  )}
                   <FolderKanban className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
                   <span className="font-heading font-bold text-xs text-[var(--text-ink)] truncate">
                     {groupName}
@@ -870,51 +878,74 @@ export default function ProjectsTableView({
                 <span className="font-mono-code text-[10px] text-[var(--text-muted)] tnum shrink-0">
                   {group.completedCount}/{group.totalCount}
                 </span>
-              </div>
+              </button>
 
-              <div className="space-y-2">
-                {group.rows.map(({ task, depth }) => {
-                  const secs = getTotalTaskSeconds(task, nowMs);
-                  return (
-                    <div
-                      key={`mob-t-${task.id}`}
-                      onClick={() => onSelectTask(task)}
-                      className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2 cursor-pointer"
-                      style={{ marginLeft: `${Math.min(depth + 1, 3) * 10}px` }}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-semibold text-xs text-[var(--text-ink)]">
-                          {depth > 0 ? "|-- " : ""}
-                          {task.title}
-                        </span>
-                        <span
-                          className={`font-mono-code text-[9.5px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${getStatusPillClass(
-                            task.status
-                          )}`}
-                        >
-                          {task.status}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between font-mono-code text-[10px] text-[var(--text-muted)] tnum">
-                        <span className="truncate">{getTaskExecutorNames(task).join(", ") || "-"}</span>
-                        <div className="flex items-center gap-2 shrink-0">
+              {projectExpanded && (
+                <div className="space-y-2">
+                  {group.rows.map(({ task, depth, childCount }) => {
+                    if (!areTaskAncestorsExpanded(task, filteredTaskById, expandedParents)) {
+                      return null;
+                    }
+                    const secs = getTotalTaskSeconds(task, nowMs);
+                    return (
+                      <div
+                        key={`mob-t-${task.id}`}
+                        onClick={() => onSelectTask(task)}
+                        className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2 cursor-pointer"
+                        style={{ marginLeft: `${Math.min(depth + 1, 3) * 10}px` }}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {childCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onToggleParent(task.id);
+                                }}
+                                className="p-0.5 text-[var(--text-muted)] hover:text-[var(--brand)] cursor-pointer shrink-0"
+                              >
+                                {isParentExpanded(task.id) ? (
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                            <span className="font-semibold text-xs text-[var(--text-ink)] truncate">
+                              {depth > 0 ? "|-- " : ""}
+                              {task.title}
+                            </span>
+                          </div>
                           <span
-                            className={`px-1.5 py-0.5 rounded border font-bold ${getPriorityPillClass(
-                              task.priority
+                            className={`font-mono-code text-[9.5px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${getStatusPillClass(
+                              task.status
                             )}`}
                           >
-                            {task.priority}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            {formatDurationCompact(secs)}
+                            {task.status}
                           </span>
                         </div>
+                        <div className="flex items-center justify-between font-mono-code text-[10px] text-[var(--text-muted)] tnum">
+                          <span className="truncate">{getTaskExecutorNames(task).join(", ") || "-"}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`px-1.5 py-0.5 rounded border font-bold ${getPriorityPillClass(
+                                task.priority
+                              )}`}
+                            >
+                              {task.priority}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {formatDurationCompact(secs)}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}

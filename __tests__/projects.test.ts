@@ -1,4 +1,5 @@
 import {
+  areTaskAncestorsExpanded,
   buildFlatTaskTree,
   buildKanbanProjectLanes,
   buildProjectGroupedTaskTrees,
@@ -167,5 +168,26 @@ describe("Project & Task Helpers", () => {
     expect(doesTaskExtendProjectEndDate("2026-12-20", "2026-12-15T00:00:00.000Z")).toBe(true);
     expect(doesTaskExtendProjectEndDate("2026-12-15", "2026-12-15T00:00:00.000Z")).toBe(false);
     expect(doesTaskExtendProjectEndDate("2026-12-10", "2026-12-15T00:00:00.000Z")).toBe(false);
+  });
+
+  test("keeps subtasks collapsed until every ancestor task is explicitly expanded", () => {
+    const taskMap = new Map(sampleTasks.map((t) => [t.id, t]));
+
+    // Initial state: only root/main tasks visible
+    expect(areTaskAncestorsExpanded(sampleTasks[0], taskMap, {})).toBe(true);
+    expect(areTaskAncestorsExpanded(sampleTasks[1], taskMap, {})).toBe(false);
+    expect(areTaskAncestorsExpanded(sampleTasks[2], taskMap, {})).toBe(false);
+
+    // Expanding root shows child-1 but keeps grandchild-1 collapsed
+    expect(areTaskAncestorsExpanded(sampleTasks[1], taskMap, { root: true })).toBe(true);
+    expect(areTaskAncestorsExpanded(sampleTasks[2], taskMap, { root: true })).toBe(false);
+
+    // Expanding child-1 while root is collapsed still hides grandchild-1
+    expect(areTaskAncestorsExpanded(sampleTasks[2], taskMap, { "child-1": true })).toBe(false);
+
+    // Expanding both root and child-1 reveals grandchild-1
+    expect(
+      areTaskAncestorsExpanded(sampleTasks[2], taskMap, { root: true, "child-1": true })
+    ).toBe(true);
   });
 });

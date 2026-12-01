@@ -477,3 +477,25 @@ export function doesTaskExtendProjectEndDate(
   if (!tIso || !pIso) return false;
   return tIso > pIso;
 }
+
+/**
+ * Return true only if every ancestor task in a parent chain is explicitly expanded (`=== true`).
+ * Root/main tasks (without an in-tree parent) return true so they render whenever their project is open.
+ */
+export function areTaskAncestorsExpanded<T extends { id: string; parentId?: string | null }>(
+  task: T,
+  taskById: Map<string, T>,
+  expandedParents: Record<string, boolean>
+): boolean {
+  const visited = new Set<string>([task.id]);
+  let currentParentId = task.parentId;
+  while (currentParentId && !visited.has(currentParentId)) {
+    visited.add(currentParentId);
+    if (!taskById.has(currentParentId)) break;
+    if (expandedParents[currentParentId] !== true) {
+      return false;
+    }
+    currentParentId = taskById.get(currentParentId)?.parentId ?? null;
+  }
+  return true;
+}

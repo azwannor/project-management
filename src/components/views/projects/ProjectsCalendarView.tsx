@@ -31,7 +31,10 @@ import {
 import { enUS, id as idLocale } from "date-fns/locale";
 import { useI18n } from "@/i18n";
 import { formatDurationCompact, formatShortDate } from "@/lib/format";
-import { buildProjectGroupedTaskTrees } from "@/lib/project-helpers";
+import {
+  areTaskAncestorsExpanded,
+  buildProjectGroupedTaskTrees,
+} from "@/lib/project-helpers";
 import { useUiPref } from "@/lib/ui-prefs";
 import { ThemedSelect } from "@/components/ui/ThemedSelect";
 import {
@@ -50,7 +53,11 @@ interface ProjectsCalendarViewProps {
   tasks: TaskRecord[];
   users: UserRecord[];
   selectedProjectId: string;
+  expandedProjects: Record<string, boolean>;
+  expandedParents: Record<string, boolean>;
   onSelectProject: (id: string) => void;
+  onToggleProject: (projectKey: string) => void;
+  onToggleParent: (taskId: string) => void;
   onSelectTask: (t: TaskRecord) => void;
   onCreateTaskAtDate?: (isoDate: string) => void;
   nowMs: number;
@@ -243,7 +250,11 @@ export default function ProjectsCalendarView({
   tasks,
   users,
   selectedProjectId,
+  expandedProjects,
+  expandedParents,
   onSelectProject,
+  onToggleProject,
+  onToggleParent,
   onSelectTask,
   onCreateTaskAtDate,
   nowMs,
@@ -253,11 +264,11 @@ export default function ProjectsCalendarView({
   const [selectedDay, setSelectedDay] = useState<Date>(() => new Date(nowMs));
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
   const isCalProjectExpanded = (key: string) =>
     selectedProjectId !== "all"
       ? expandedProjects[key] !== false
       : expandedProjects[key] === true;
+  const isCalParentExpanded = (id: string) => expandedParents[id] === true;
 
   const [modePref, setModePref] = useUiPref("projects_calendar_mode", "week");
   const [dateModePref, setDateModePref] = useUiPref("projects_calendar_datemode", "span");
@@ -897,12 +908,7 @@ export default function ProjectsCalendarView({
                     <div key={`day-grp-${group.projectKey}`} className="space-y-1.5">
                       <button
                         type="button"
-                        onClick={() =>
-                          setExpandedProjects((prev) => ({
-                            ...prev,
-                            [group.projectKey]: !expanded,
-                          }))
-                        }
+                        onClick={() => onToggleProject(group.projectKey)}
                         className={`w-full px-2.5 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] border-l-4 ${borderCls} flex items-center justify-between cursor-pointer hover:border-[var(--brand-stroke)]`}
                       >
                         <div className="flex items-center gap-1.5 min-w-0">
@@ -921,14 +927,43 @@ export default function ProjectsCalendarView({
                       </button>
                       {expanded && (
                         <div className="space-y-1.5">
-                          {group.rows.map(({ task, depth }) => (
-                            <div
-                              key={`day-list-${task.id}`}
-                              style={{ marginLeft: `${Math.min(depth, 2) * 10}px` }}
-                            >
-                              {renderScheduleCard(task, true)}
-                            </div>
-                          ))}
+                          {(() => {
+                            const grpTaskMap = new Map(
+                              group.rows.map((r) => [r.task.id, r.task])
+                            );
+                            return group.rows.map(({ task, depth, childCount }) => {
+                              if (
+                                !areTaskAncestorsExpanded(task, grpTaskMap, expandedParents)
+                              ) {
+                                return null;
+                              }
+                              return (
+                                <div
+                                  key={`day-list-${task.id}`}
+                                  style={{ marginLeft: `${Math.min(depth, 2) * 10}px` }}
+                                  className="space-y-1"
+                                >
+                                  {childCount > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onToggleParent(task.id)}
+                                      className="inline-flex items-center gap-1 text-[10px] font-mono-code font-semibold text-[var(--brand)] hover:underline cursor-pointer pl-1"
+                                    >
+                                      {isCalParentExpanded(task.id) ? (
+                                        <ChevronDown className="w-3 h-3" />
+                                      ) : (
+                                        <ChevronRight className="w-3 h-3" />
+                                      )}
+                                      <span>
+                                        {childCount} {t.projects.subtasksCount}
+                                      </span>
+                                    </button>
+                                  )}
+                                  {renderScheduleCard(task, true)}
+                                </div>
+                              );
+                            });
+                          })()}
                         </div>
                       )}
                     </div>
@@ -1335,12 +1370,7 @@ export default function ProjectsCalendarView({
                     >
                       <button
                         type="button"
-                        onClick={() =>
-                          setExpandedProjects((prev) => ({
-                            ...prev,
-                            [group.projectKey]: !expanded,
-                          }))
-                        }
+                        onClick={() => onToggleProject(group.projectKey)}
                         className="w-full flex items-center justify-between gap-2 cursor-pointer text-left"
                       >
                         <div className="flex items-center gap-1.5 min-w-0">
@@ -1359,35 +1389,65 @@ export default function ProjectsCalendarView({
                       </button>
                       {expanded && (
                         <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
-                          {group.rows.map(({ task, depth }) => (
-                            <div
-                              key={`mo-foot-item-${task.id}`}
-                              onClick={() => onSelectTask(task)}
-                              style={{ marginLeft: `${Math.min(depth, 2) * 8}px` }}
-                              className="p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--brand-stroke)] cursor-pointer flex items-center justify-between gap-2 text-xs"
-                            >
-                              <span className="truncate font-medium text-[var(--text-ink)]">
-                                {depth > 0 ? "↳ " : ""}
-                                {task.title}
-                              </span>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <span
-                                  className={`font-mono-code text-[8.5px] font-bold px-1.5 py-0.5 rounded-full border ${getStatusPillClass(
-                                    task.status
-                                  )}`}
+                          {(() => {
+                            const grpTaskMap = new Map(
+                              group.rows.map((r) => [r.task.id, r.task])
+                            );
+                            return group.rows.map(({ task, depth, childCount }) => {
+                              if (
+                                !areTaskAncestorsExpanded(task, grpTaskMap, expandedParents)
+                              ) {
+                                return null;
+                              }
+                              return (
+                                <div
+                                  key={`mo-foot-item-${task.id}`}
+                                  onClick={() => onSelectTask(task)}
+                                  style={{ marginLeft: `${Math.min(depth, 2) * 8}px` }}
+                                  className="p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--brand-stroke)] cursor-pointer flex items-center justify-between gap-2 text-xs"
                                 >
-                                  {task.status}
-                                </span>
-                                <span
-                                  className={`font-mono-code text-[8.5px] font-bold px-1.5 py-0.5 rounded-full border ${getPriorityPillClass(
-                                    task.priority
-                                  )}`}
-                                >
-                                  {task.priority}
-                                </span>
-                              </div>
-                            </div>
-                          ))}
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    {childCount > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onToggleParent(task.id);
+                                        }}
+                                        className="p-0.5 text-[var(--text-muted)] hover:text-[var(--brand)] cursor-pointer shrink-0"
+                                      >
+                                        {isCalParentExpanded(task.id) ? (
+                                          <ChevronDown className="w-3 h-3" />
+                                        ) : (
+                                          <ChevronRight className="w-3 h-3" />
+                                        )}
+                                      </button>
+                                    )}
+                                    <span className="truncate font-medium text-[var(--text-ink)]">
+                                      {depth > 0 ? "↳ " : ""}
+                                      {task.title}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span
+                                      className={`font-mono-code text-[8.5px] font-bold px-1.5 py-0.5 rounded-full border ${getStatusPillClass(
+                                        task.status
+                                      )}`}
+                                    >
+                                      {task.status}
+                                    </span>
+                                    <span
+                                      className={`font-mono-code text-[8.5px] font-bold px-1.5 py-0.5 rounded-full border ${getPriorityPillClass(
+                                        task.priority
+                                      )}`}
+                                    >
+                                      {task.priority}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            });
+                          })()}
                         </div>
                       )}
                     </div>

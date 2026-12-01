@@ -43,7 +43,12 @@ interface ProjectsKanbanViewProps {
   tasks: TaskRecord[];
   users: UserRecord[];
   selectedProjectId: string;
+  expandedProjects: Record<string, boolean>;
+  mainTasksOnly: boolean;
   onSelectProject: (id: string) => void;
+  onToggleProject: (projectKey: string) => void;
+  onSetExpandedProjects: (keys: string[], expanded: boolean) => void;
+  onSetMainTasksOnly: (mainOnly: boolean) => void;
   onSelectTask: (t: TaskRecord) => void;
   onCreateTaskInProject?: (projectId?: string, status?: string) => void;
   onPatchTask: (taskId: string, patch: Record<string, unknown>) => Promise<void>;
@@ -139,7 +144,12 @@ export default function ProjectsKanbanView({
   tasks,
   users,
   selectedProjectId,
+  expandedProjects,
+  mainTasksOnly,
   onSelectProject,
+  onToggleProject,
+  onSetExpandedProjects,
+  onSetMainTasksOnly,
   onSelectTask,
   onCreateTaskInProject,
   onPatchTask,
@@ -150,13 +160,10 @@ export default function ProjectsKanbanView({
   const [searchQuery, setSearchQuery] = useState("");
   const [executorFilter, setExecutorFilter] = useState("ALL");
   const [mobileStatus, setMobileStatus] = useState<string>("Ongoing");
-  const [expandedLanes, setExpandedLanes] = useState<Record<string, boolean>>({});
 
   const [boardPref, setBoardPref] = useUiPref("projects_kanban_mode", "swimlanes");
-  const [subtaskPref, setSubtaskPref] = useUiPref("projects_kanban_subtasks", "all");
 
   const boardMode = boardPref === "combined" ? "combined" : "swimlanes";
-  const mainTasksOnly = subtaskPref === "main";
   const effectiveSwimlanes = selectedProjectId === "all" && boardMode === "swimlanes";
 
   const [dragSession, setDragSession] = useState<{
@@ -301,17 +308,15 @@ export default function ProjectsKanbanView({
   }, [visibleTasks]);
 
   const isLaneExpanded = (key: string) =>
-    selectedProjectId !== "all" ? true : expandedLanes[key] === true;
+    selectedProjectId !== "all" ? true : expandedProjects[key] === true;
   const allLanesExpanded =
     projectLanes.length > 0 && projectLanes.every((l) => isLaneExpanded(l.projectKey));
 
   const toggleAllLanes = () => {
-    const targetExpanded = !allLanesExpanded;
-    const next: Record<string, boolean> = {};
-    for (const l of projectLanes) {
-      next[l.projectKey] = targetExpanded;
-    }
-    setExpandedLanes(next);
+    onSetExpandedProjects(
+      projectLanes.map((l) => l.projectKey),
+      !allLanesExpanded
+    );
   };
 
   // Pointer-event Drag & Drop across Kanban columns & swimlanes
@@ -812,7 +817,7 @@ export default function ProjectsKanbanView({
             <div className="inline-flex items-center bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-full p-0.5 gap-0.5">
               <button
                 type="button"
-                onClick={() => setSubtaskPref("all")}
+                onClick={() => onSetMainTasksOnly(false)}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                   !mainTasksOnly
                     ? "bg-[var(--brand)] text-white dark:text-[#161A26]"
@@ -823,7 +828,7 @@ export default function ProjectsKanbanView({
               </button>
               <button
                 type="button"
-                onClick={() => setSubtaskPref("main")}
+                onClick={() => onSetMainTasksOnly(true)}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                   mainTasksOnly
                     ? "bg-[var(--brand)] text-white dark:text-[#161A26]"
@@ -905,13 +910,68 @@ export default function ProjectsKanbanView({
         ))}
       </div>
 
-      {/* Mobile Cards (< md) */}
+      {/* Mobile Cards (< md, Grouped by Project collapsed by default) */}
       <div className="md:hidden space-y-2.5">
-        {(combinedByColumn[mobileStatus] || []).map((tk) => renderCard(tk, false))}
-        {(combinedByColumn[mobileStatus] || []).length === 0 && (
-          <p className="text-xs text-[var(--text-muted)] text-center py-8 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border-subtle)]">
-            No tasks in {mobileStatus}.
-          </p>
+        {effectiveSwimlanes ? (
+          projectLanes.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)] text-center py-8 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border-subtle)]">
+              No tasks match your current filters.
+            </p>
+          ) : (
+            projectLanes.map((lane) => {
+              const expanded = isLaneExpanded(lane.projectKey);
+              const laneName = lane.project?.name || t.projects.unassignedProject;
+              const pal = lane.project
+                ? projectPaletteMap.get(lane.project.id) || FALLBACK_PALETTE
+                : FALLBACK_PALETTE;
+              const colCards = lane.tasks.filter(
+                (tk) => (tk.status === "Done" ? "Completed" : tk.status) === mobileStatus
+              );
+              return (
+                <div key={`mob-lane-${lane.projectKey}`} className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => onToggleProject(lane.projectKey)}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-l-4 ${pal.border} cursor-pointer text-left`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {expanded ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                      )}
+                      <span className="font-heading font-bold text-xs text-[var(--text-ink)] truncate">
+                        {laneName}
+                      </span>
+                    </div>
+                    <span className="font-mono-code text-[10px] text-[var(--text-muted)] tnum shrink-0">
+                      {colCards.length} · {lane.completedCount}/{lane.totalCount}
+                    </span>
+                  </button>
+                  {expanded && (
+                    <div className="space-y-2">
+                      {colCards.length === 0 ? (
+                        <p className="text-[11px] text-[var(--text-muted)] text-center py-4 bg-[var(--bg-surface)] rounded-xl border border-dashed border-[var(--border-subtle)]">
+                          No tasks in {mobileStatus}.
+                        </p>
+                      ) : (
+                        colCards.map((tk) => renderCard(tk, true))
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )
+        ) : (
+          <>
+            {(combinedByColumn[mobileStatus] || []).map((tk) => renderCard(tk, false))}
+            {(combinedByColumn[mobileStatus] || []).length === 0 && (
+              <p className="text-xs text-[var(--text-muted)] text-center py-8 bg-[var(--bg-surface)] rounded-2xl border border-[var(--border-subtle)]">
+                No tasks in {mobileStatus}.
+              </p>
+            )}
+          </>
         )}
       </div>
 
@@ -947,12 +1007,7 @@ export default function ProjectsKanbanView({
                     <div className="flex items-center gap-2 min-w-0">
                       <button
                         type="button"
-                        onClick={() =>
-                          setExpandedLanes((prev) => ({
-                            ...prev,
-                            [lane.projectKey]: !expanded,
-                          }))
-                        }
+                        onClick={() => onToggleProject(lane.projectKey)}
                         aria-label={`Toggle swimlane ${laneName}`}
                         className="p-1 rounded-md text-[var(--text-ink2)] hover:text-[var(--brand)] hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
                       >
@@ -964,12 +1019,7 @@ export default function ProjectsKanbanView({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          setExpandedLanes((prev) => ({
-                            ...prev,
-                            [lane.projectKey]: !expanded,
-                          }))
-                        }
+                        onClick={() => onToggleProject(lane.projectKey)}
                         className="font-heading font-bold text-[13px] text-[var(--text-ink)] hover:text-[var(--brand)] truncate cursor-pointer"
                       >
                         {laneName}

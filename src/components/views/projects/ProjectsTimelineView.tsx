@@ -13,7 +13,10 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { formatShortDate } from "@/lib/format";
-import { buildProjectGroupedTaskTrees } from "@/lib/project-helpers";
+import {
+  areTaskAncestorsExpanded,
+  buildProjectGroupedTaskTrees,
+} from "@/lib/project-helpers";
 import { useUiPref } from "@/lib/ui-prefs";
 import { ThemedSelect } from "@/components/ui/ThemedSelect";
 import {
@@ -28,7 +31,12 @@ interface ProjectsTimelineViewProps {
   projects: ProjectRecord[];
   tasks: TaskRecord[];
   selectedProjectId: string;
+  expandedProjects: Record<string, boolean>;
+  expandedParents: Record<string, boolean>;
   onSelectProject: (id: string) => void;
+  onToggleProject: (projectKey: string) => void;
+  onSetExpandedProjects: (keys: string[], expanded: boolean) => void;
+  onToggleParent: (taskId: string) => void;
   onSelectTask: (t: TaskRecord) => void;
   onCreateTaskInProject?: (projectId: string) => void;
   nowMs: number;
@@ -56,7 +64,12 @@ export default function ProjectsTimelineView({
   projects,
   tasks,
   selectedProjectId,
+  expandedProjects,
+  expandedParents,
   onSelectProject,
+  onToggleProject,
+  onSetExpandedProjects,
+  onToggleParent,
   onSelectTask,
   onCreateTaskInProject,
   nowMs,
@@ -66,8 +79,6 @@ export default function ProjectsTimelineView({
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
-  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [scalePref, setScalePref] = useUiPref("projects_timeline_scale", "month");
 
   const scale: TimelineScale =
@@ -99,20 +110,25 @@ export default function ProjectsTimelineView({
     return map;
   }, [projects]);
 
+  const filteredTaskById = useMemo(
+    () => new Map(filteredTasks.map((tk) => [tk.id, tk])),
+    [filteredTasks]
+  );
+
   const isProjectExpanded = (key: string) =>
     selectedProjectId !== "all"
       ? expandedProjects[key] !== false
       : expandedProjects[key] === true;
-  const isParentExpanded = (id: string) => expandedParents[id] !== false;
+  const isParentExpanded = (id: string) => expandedParents[id] === true;
 
   const allProjectsExpanded =
     projectGroups.length > 0 && projectGroups.every((g) => isProjectExpanded(g.projectKey));
 
   const toggleAllProjects = () => {
-    const target = !allProjectsExpanded;
-    const next: Record<string, boolean> = {};
-    for (const g of projectGroups) next[g.projectKey] = target;
-    setExpandedProjects(next);
+    onSetExpandedProjects(
+      projectGroups.map((g) => g.projectKey),
+      !allProjectsExpanded
+    );
   };
 
   // Compute timeline window across visible groups and tasks
@@ -440,12 +456,7 @@ export default function ProjectsTimelineView({
                           <div className="flex items-center gap-1.5 min-w-0">
                             <button
                               type="button"
-                              onClick={() =>
-                                setExpandedProjects((prev) => ({
-                                  ...prev,
-                                  [group.projectKey]: !expanded,
-                                }))
-                              }
+                              onClick={() => onToggleProject(group.projectKey)}
                               aria-label={`Toggle timeline ${groupName}`}
                               className="p-0.5 rounded text-[var(--text-ink2)] hover:text-[var(--brand)] cursor-pointer shrink-0"
                             >
@@ -458,12 +469,7 @@ export default function ProjectsTimelineView({
                             <div className="min-w-0">
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setExpandedProjects((prev) => ({
-                                    ...prev,
-                                    [group.projectKey]: !expanded,
-                                  }))
-                                }
+                                onClick={() => onToggleProject(group.projectKey)}
                                 className="font-heading font-bold text-xs text-[var(--text-ink)] hover:text-[var(--brand)] truncate block text-left max-w-[180px] cursor-pointer"
                               >
                                 {groupName}
@@ -512,7 +518,7 @@ export default function ProjectsTimelineView({
                       {/* Level 1 & Level 2: Main Tasks and Subtasks */}
                       {expanded &&
                         group.rows.map(({ task, depth, childCount }) => {
-                          if (depth > 0 && task.parentId && !isParentExpanded(task.parentId)) {
+                          if (!areTaskAncestorsExpanded(task, filteredTaskById, expandedParents)) {
                             return null;
                           }
 
@@ -575,17 +581,15 @@ export default function ProjectsTimelineView({
                                   className="flex items-center gap-1.5 min-w-0"
                                   style={{ paddingLeft: `${12 + depth * 16}px` }}
                                 >
-                                  {depth > 0 ? (
+                                  {depth > 0 && (
                                     <CornerDownRight className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
-                                  ) : childCount > 0 ? (
+                                  )}
+                                  {childCount > 0 ? (
                                     <button
                                       type="button"
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        setExpandedParents((prev) => ({
-                                          ...prev,
-                                          [task.id]: !isParentExpanded(task.id),
-                                        }));
+                                        onToggleParent(task.id);
                                       }}
                                       className="p-0.5 text-[var(--text-muted)] hover:text-[var(--brand)] cursor-pointer shrink-0"
                                       aria-label={`Toggle ${task.title}`}
@@ -596,9 +600,9 @@ export default function ProjectsTimelineView({
                                         <ChevronRight className="w-3.5 h-3.5" />
                                       )}
                                     </button>
-                                  ) : (
+                                  ) : depth === 0 ? (
                                     <span className={`w-2 h-2 rounded-full shrink-0 ${dotColorCls}`} />
-                                  )}
+                                  ) : null}
 
                                   <div className="min-w-0">
                                     <p
@@ -693,13 +697,21 @@ export default function ProjectsTimelineView({
               group.totalCount > 0
                 ? Math.round((group.completedCount / group.totalCount) * 100)
                 : 0;
+            const expanded = isProjectExpanded(group.projectKey);
 
             return (
               <div key={`mob-tl-${group.projectKey}`} className="space-y-2">
-                <div
-                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-l-4 ${borderCls}`}
+                <button
+                  type="button"
+                  onClick={() => onToggleProject(group.projectKey)}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-l-4 ${borderCls} cursor-pointer text-left`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
+                    {expanded ? (
+                      <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                    )}
                     <FolderKanban className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" />
                     <span className="font-heading font-bold text-xs text-[var(--text-ink)] truncate">
                       {groupName}
@@ -708,60 +720,83 @@ export default function ProjectsTimelineView({
                   <span className="font-mono-code text-[10px] font-bold text-[var(--brand)] tnum shrink-0">
                     {group.completedCount}/{group.totalCount} · {pct}%
                   </span>
-                </div>
+                </button>
 
-                <div className="space-y-2">
-                  {group.rows.map(({ task, depth }) => {
-                    const te = new Date(task.endDate).getTime();
-                    const done = task.status === "Completed" || task.status === "Done";
-                    const overdue = !done && te < nowMs;
-                    const barColorCls = done
-                      ? "bg-[var(--ok)]"
-                      : overdue
-                        ? "bg-[var(--err)]"
-                        : task.status === "Suspended"
-                          ? "bg-[var(--warn)]"
-                          : "bg-[var(--brand)]";
+                {expanded && (
+                  <div className="space-y-2">
+                    {group.rows.map(({ task, depth, childCount }) => {
+                      if (!areTaskAncestorsExpanded(task, filteredTaskById, expandedParents)) {
+                        return null;
+                      }
+                      const te = new Date(task.endDate).getTime();
+                      const done = task.status === "Completed" || task.status === "Done";
+                      const overdue = !done && te < nowMs;
+                      const barColorCls = done
+                        ? "bg-[var(--ok)]"
+                        : overdue
+                          ? "bg-[var(--err)]"
+                          : task.status === "Suspended"
+                            ? "bg-[var(--warn)]"
+                            : "bg-[var(--brand)]";
 
-                    return (
-                      <div
-                        key={`mob-tl-task-${task.id}`}
-                        onClick={() => onSelectTask(task)}
-                        style={{ marginLeft: `${Math.min(depth + 1, 3) * 10}px` }}
-                        className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2 cursor-pointer"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold text-xs text-[var(--text-ink)]">
-                            {depth > 0 ? "↳ " : ""}
-                            {task.title}
-                          </span>
-                          <span
-                            className={`font-mono-code text-[9px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${getStatusPillClass(
-                              task.status
-                            )}`}
-                          >
-                            {overdue ? t.projects.overdueLabel : task.status}
-                          </span>
+                      return (
+                        <div
+                          key={`mob-tl-task-${task.id}`}
+                          onClick={() => onSelectTask(task)}
+                          style={{ marginLeft: `${Math.min(depth + 1, 3) * 10}px` }}
+                          className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2 cursor-pointer"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {childCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleParent(task.id);
+                                  }}
+                                  className="p-0.5 text-[var(--text-muted)] hover:text-[var(--brand)] cursor-pointer shrink-0"
+                                >
+                                  {isParentExpanded(task.id) ? (
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              )}
+                              <span className="font-semibold text-xs text-[var(--text-ink)] truncate">
+                                {depth > 0 ? "↳ " : ""}
+                                {task.title}
+                              </span>
+                            </div>
+                            <span
+                              className={`font-mono-code text-[9px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${getStatusPillClass(
+                                task.status
+                              )}`}
+                            >
+                              {overdue ? t.projects.overdueLabel : task.status}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2 font-mono-code text-[10px] text-[var(--text-muted)] tnum">
+                            <Calendar className="w-3 h-3 shrink-0" />
+                            <span>
+                              {formatShortDate(task.startDate, locale)} →{" "}
+                              {formatShortDate(task.endDate, locale)}
+                            </span>
+                          </div>
+
+                          <div className="h-1.5 w-full rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${barColorCls}`}
+                              style={{ width: done ? "100%" : task.status === "Ongoing" ? "55%" : "18%" }}
+                            />
+                          </div>
                         </div>
-
-                        <div className="flex items-center gap-2 font-mono-code text-[10px] text-[var(--text-muted)] tnum">
-                          <Calendar className="w-3 h-3 shrink-0" />
-                          <span>
-                            {formatShortDate(task.startDate, locale)} →{" "}
-                            {formatShortDate(task.endDate, locale)}
-                          </span>
-                        </div>
-
-                        <div className="h-1.5 w-full rounded-full bg-[var(--bg-subtle)] overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${barColorCls}`}
-                            style={{ width: done ? "100%" : task.status === "Ongoing" ? "55%" : "18%" }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })
