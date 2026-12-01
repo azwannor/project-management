@@ -8,6 +8,7 @@ import {
   GanttChartSquare,
   KanbanSquare,
   Plus,
+  ShieldCheck,
   Table2,
 } from "lucide-react";
 import { useI18n } from "@/i18n";
@@ -22,8 +23,10 @@ import ProjectsTableView from "./projects/ProjectsTableView";
 import ProjectsKanbanView from "./projects/ProjectsKanbanView";
 import ProjectsTimelineView from "./projects/ProjectsTimelineView";
 import ProjectsCalendarView from "./projects/ProjectsCalendarView";
+import ProjectApprovalsView from "./projects/ProjectApprovalsView";
 import { ProjectFormModal, TaskDetailDrawer } from "./projects/ProjectModals";
 import {
+  type ProjectApprovalRequestRecord,
   type ProjectRecord,
   type TaskRecord,
   type UserRecord,
@@ -31,12 +34,13 @@ import {
   getTotalTaskSeconds,
 } from "./projects/types";
 
-type WorkspaceView = "portfolio" | "table" | "kanban" | "timeline" | "calendar";
+type WorkspaceView = "portfolio" | "table" | "kanban" | "timeline" | "calendar" | "approvals";
 
 interface InitialProjectsData {
   projects: ProjectRecord[];
   tasks: TaskRecord[];
   users: UserRecord[];
+  approvalRequests?: ProjectApprovalRequestRecord[];
   currentUser: { id: string; name: string; role: string; photo: string | null };
   generatedAtIso: string;
 }
@@ -65,7 +69,8 @@ export default function ProjectDashboardClient({
 
   const navKey = `${urlModule || ""}|${urlView || ""}`;
   const defaultViewFromUrl: WorkspaceView =
-    urlView && ["portfolio", "table", "kanban", "timeline", "calendar"].includes(urlView)
+    urlView &&
+    ["portfolio", "table", "kanban", "timeline", "calendar", "approvals"].includes(urlView)
       ? urlView
       : urlModule === "task"
       ? "table"
@@ -276,19 +281,40 @@ export default function ProjectDashboardClient({
     }
   };
 
-  const viewTabs: Array<{ id: WorkspaceView; label: string; icon: typeof FolderKanban }> = [
+  const approvalRequests = useMemo(
+    () => initialData.approvalRequests || [],
+    [initialData.approvalRequests]
+  );
+  const pendingApprovalsCount = useMemo(
+    () => approvalRequests.filter((r) => r.status === "PENDING").length,
+    [approvalRequests]
+  );
+  const isAdmin = initialData.currentUser?.role?.toLowerCase() === "admin";
+
+  const viewTabs: Array<{
+    id: WorkspaceView;
+    label: string;
+    icon: typeof FolderKanban;
+    badge?: number;
+  }> = [
     { id: "portfolio", label: t.projects.viewPortfolio, icon: FolderKanban },
     { id: "table", label: t.projects.viewTable, icon: Table2 },
     { id: "kanban", label: t.projects.viewKanban, icon: KanbanSquare },
     { id: "timeline", label: t.projects.viewTimeline, icon: GanttChartSquare },
     { id: "calendar", label: t.projects.viewCalendar, icon: CalendarDays },
+    {
+      id: "approvals",
+      label: t.projects.viewApprovals,
+      icon: ShieldCheck,
+      badge: pendingApprovalsCount,
+    },
   ];
 
   return (
     <div className="w-full px-3 sm:px-5 lg:px-6 py-4 space-y-4">
       {/* Top Workspace Control Bar (03A-1..03A-5) */}
       <section className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-2.5 sm:px-3.5">
-        <div className="grid grid-cols-5 sm:inline-flex sm:flex-wrap items-center bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl sm:rounded-full p-0.5 gap-0.5 w-full lg:w-auto">
+        <div className="grid grid-cols-3 sm:inline-flex sm:flex-wrap items-center bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl sm:rounded-full p-0.5 gap-0.5 w-full lg:w-auto">
           {viewTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeView === tab.id;
@@ -305,6 +331,11 @@ export default function ProjectDashboardClient({
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate max-w-full">{tab.label}</span>
+                {typeof tab.badge === "number" && tab.badge > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-[var(--warn-bg)] border border-[var(--warn-stroke)] text-[9.5px] font-mono-code font-bold text-[var(--warn)]">
+                    {tab.badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -494,12 +525,35 @@ export default function ProjectDashboardClient({
         />
       )}
 
+      {activeView === "approvals" && (
+        <ProjectApprovalsView
+          requests={approvalRequests}
+          isAdmin={isAdmin}
+          currentUserId={initialData.currentUser.id}
+          onChanged={(msg) => {
+            if (msg) showToast(msg);
+            refreshAll();
+          }}
+        />
+      )}
+
       {/* Project Create/Edit Modal */}
       <ProjectFormModal
         isOpen={projectModalOpen}
         project={editingProject}
         users={users}
-        isAdmin={initialData.currentUser?.role?.toLowerCase() === "admin"}
+        isAdmin={isAdmin}
+        pendingDeleteRequest={
+          editingProject
+            ? approvalRequests.find(
+                (r) =>
+                  r.projectId === editingProject.id &&
+                  r.action === "DELETE" &&
+                  r.status === "PENDING"
+              ) || null
+            : null
+        }
+        onApprovalRequested={() => showToast(t.projects.deleteRequestSubmitted)}
         onClose={() => {
           setProjectModalOpen(false);
           setEditingProject(null);

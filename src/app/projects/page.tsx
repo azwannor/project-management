@@ -12,7 +12,7 @@ export default async function ProjectsPage() {
     redirect("/login");
   }
 
-  const [projects, tasks, users] = await Promise.all([
+  const [projects, tasks, users, approvalRequests] = await Promise.all([
     prisma.project.findMany({
       include: {
         projectMembers: {
@@ -59,12 +59,29 @@ export default async function ProjectsPage() {
       select: { id: true, name: true, role: true, jobDesk: true, photo: true },
       orderBy: { name: "asc" },
     }),
+    prisma.projectApprovalRequest.findMany({
+      include: {
+        requestedBy: { select: { id: true, name: true, email: true, photo: true, jobDesk: true } },
+        reviewedBy: { select: { id: true, name: true, email: true } },
+        project: {
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            _count: { select: { tasks: true } },
+          },
+        },
+      },
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      take: 100,
+    }),
   ]);
 
   const initialData = {
     projects,
     tasks,
     users,
+    approvalRequests,
     currentUser: {
       id: auth.user.id,
       name: auth.user.name,

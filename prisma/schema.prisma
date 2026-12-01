@@ -52,6 +52,12 @@ enum OverallCondition {
   BERMASALAH
 }
 
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // ==========================================
 // 1. Auth, Users & Permissions
 // ==========================================
@@ -87,6 +93,8 @@ model User {
   commentReadStatuses    CommentReadStatus[]
   notifications          Notification[]
   auditLogs              AuditLog[]
+  projectApprovalRequestsMade     ProjectApprovalRequest[] @relation("ApprovalRequester")
+  projectApprovalRequestsReviewed ProjectApprovalRequest[] @relation("ApprovalReviewer")
 
   createdAt              DateTime @default(now())
   updatedAt              DateTime @default(now()) @updatedAt
@@ -108,11 +116,34 @@ model Project {
   actualEndDate  DateTime?
   status         String          // "Not Started" | "Ongoing" | "On Hold" | "Completed"
 
-  projectMembers ProjectMember[]
-  tasks          Task[]
+  projectMembers   ProjectMember[]
+  tasks            Task[]
+  approvalRequests ProjectApprovalRequest[]
 
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
+}
+
+model ProjectApprovalRequest {
+  id            String         @id @default(uuid())
+  projectId     String?
+  projectName   String
+  action        String         @default("DELETE")
+  reason        String?
+  status        ApprovalStatus @default(PENDING)
+  requestedById String
+  reviewedById  String?
+  reviewNote    String?
+  reviewedAt    DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  requestedBy   User           @relation("ApprovalRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+  reviewedBy    User?          @relation("ApprovalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([projectId, status])
 }
 
 model ProjectMember {

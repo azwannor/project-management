@@ -270,6 +270,7 @@ export interface I18nDict {
     readonly viewKanban: string;
     readonly viewTimeline: string;
     readonly viewCalendar: string;
+    readonly viewApprovals: string;
     readonly newProject: string;
     readonly editProject: string;
     readonly newTask: string;
@@ -336,6 +337,29 @@ export interface I18nDict {
     readonly calActiveSchedule: string;
     readonly typeProjectNameConfirm: string;
     readonly adminOnlyDeleteNote: string;
+    readonly requestDelete: string;
+    readonly submitDeleteRequest: string;
+    readonly deleteReasonPlaceholder: string;
+    readonly deleteRequestSubmitted: string;
+    readonly pendingApprovalBadge: string;
+    readonly approvalQueueTitle: string;
+    readonly approvalQueueDesc: string;
+    readonly approveAndDelete: string;
+    readonly confirmApproveDelete: string;
+    readonly rejectRequest: string;
+    readonly cancelRequest: string;
+    readonly reviewNotePlaceholder: string;
+    readonly noApprovalRequests: string;
+    readonly filterPending: string;
+    readonly filterAll: string;
+    readonly statusPending: string;
+    readonly statusApproved: string;
+    readonly statusRejected: string;
+    readonly requestedByLabel: string;
+    readonly reviewedByLabel: string;
+    readonly reasonLabel: string;
+    readonly reviewNoteLabel: string;
+    readonly tasksLinkedLabel: string;
   };
   readonly settings: {
     readonly tabProfile: string;
@@ -698,6 +722,7 @@ export const en = {
     viewKanban: "Kanban",
     viewTimeline: "Timeline",
     viewCalendar: "Calendar",
+    viewApprovals: "Approvals",
     newProject: "New Project",
     editProject: "Edit Project",
     newTask: "New Task",
@@ -763,7 +788,30 @@ export const en = {
     calTeam: "Team",
     calActiveSchedule: "Daily Schedule & Tasks",
     typeProjectNameConfirm: "Type exact project name to confirm",
-    adminOnlyDeleteNote: "Only Admin can delete projects",
+    adminOnlyDeleteNote: "Only Admin can delete projects directly",
+    requestDelete: "Request Delete",
+    submitDeleteRequest: "Send Approval Request",
+    deleteReasonPlaceholder: "Reason for deleting this project (optional)",
+    deleteRequestSubmitted: "Project deletion request sent to Admin for approval.",
+    pendingApprovalBadge: "Delete approval pending",
+    approvalQueueTitle: "Project Deletion Approvals",
+    approvalQueueDesc: "Non-Admin staff must submit project deletion requests for Admin approval.",
+    approveAndDelete: "Approve & Delete",
+    confirmApproveDelete: "Confirm Delete Project",
+    rejectRequest: "Reject",
+    cancelRequest: "Cancel Request",
+    reviewNotePlaceholder: "Optional Admin review note...",
+    noApprovalRequests: "No project approval requests found.",
+    filterPending: "Pending",
+    filterAll: "All History",
+    statusPending: "Pending",
+    statusApproved: "Approved",
+    statusRejected: "Rejected",
+    requestedByLabel: "Requested by",
+    reviewedByLabel: "Reviewed by",
+    reasonLabel: "Reason",
+    reviewNoteLabel: "Admin note",
+    tasksLinkedLabel: "tasks",
   },
   settings: {
     tabProfile: "My Profile",

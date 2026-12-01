@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/api-auth";
 import { isAdminUser, logSettingsAudit } from "@/lib/settings-helpers";
+import { executeProjectDeleteWithAudit } from "@/lib/project-approval-helpers";
 
 async function resolveProjectMemberIdsAndNames(
   memberIdsInput: unknown,
@@ -169,25 +170,10 @@ export async function DELETE(
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
 
-    const deletedTaskCount = await prisma.$transaction(async (tx) => {
-      // Clear parentId links within the project first, then remove project tasks cleanly
-      await tx.task.updateMany({
-        where: { projectId: id },
-        data: { parentId: null },
-      });
-      const delTasks = await tx.task.deleteMany({
-        where: { projectId: id },
-      });
-      await tx.project.delete({ where: { id } });
-      return delTasks.count;
-    });
-
-    await logSettingsAudit({
+    await executeProjectDeleteWithAudit({
+      projectId: id,
+      projectName: existing.name,
       actorId: auth.user.id,
-      entityType: "Project",
-      entityId: id,
-      action: "DELETE",
-      diffJson: { name: existing.name, deletedTaskCount },
     });
 
     return NextResponse.json({ success: true });

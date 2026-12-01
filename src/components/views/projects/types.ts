@@ -28,6 +28,38 @@ export interface ProjectRecord {
   tasks?: Array<{ id: string; status: string; parentId?: string | null }>;
 }
 
+export interface ProjectApprovalRequestRecord {
+  id: string;
+  projectId: string | null;
+  projectName: string;
+  action: string;
+  reason: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requestedById: string;
+  reviewedById: string | null;
+  reviewNote: string | null;
+  reviewedAt: string | Date | null;
+  createdAt: string | Date;
+  requestedBy: {
+    id: string;
+    name: string;
+    email?: string;
+    photo?: string | null;
+    jobDesk?: string | null;
+  };
+  reviewedBy?: {
+    id: string;
+    name: string;
+    email?: string;
+  } | null;
+  project?: {
+    id: string;
+    name: string;
+    status: string;
+    _count?: { tasks: number };
+  } | null;
+}
+
 export interface TimeLogRecord extends MinimalTimeLog {
   id: string;
   taskId?: string | null;

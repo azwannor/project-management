@@ -26,6 +26,7 @@ import {
   PROJECT_STATUSES,
   TASK_PRIORITIES,
   TASK_STATUSES,
+  type ProjectApprovalRequestRecord,
   type ProjectRecord,
   type TaskRecord,
   type TimeLogRecord,
@@ -58,6 +59,8 @@ export function ProjectFormModal(props: {
   project: ProjectRecord | null;
   users: UserRecord[];
   isAdmin?: boolean;
+  pendingDeleteRequest?: ProjectApprovalRequestRecord | null;
+  onApprovalRequested?: () => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -68,6 +71,8 @@ export function ProjectFormModal(props: {
       project={props.project}
       users={props.users}
       isAdmin={props.isAdmin ?? false}
+      pendingDeleteRequest={props.pendingDeleteRequest ?? null}
+      onApprovalRequested={props.onApprovalRequested}
       onClose={props.onClose}
       onSaved={props.onSaved}
     />
@@ -90,12 +95,16 @@ function ProjectFormModalInner({
   project,
   users,
   isAdmin,
+  pendingDeleteRequest,
+  onApprovalRequested,
   onClose,
   onSaved,
 }: {
   project: ProjectRecord | null;
   users: UserRecord[];
   isAdmin: boolean;
+  pendingDeleteRequest: ProjectApprovalRequestRecord | null;
+  onApprovalRequested?: () => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -116,6 +125,8 @@ function ProjectFormModalInner({
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteName, setConfirmDeleteName] = useState("");
+  const [requestDeleteOpen, setRequestDeleteOpen] = useState(false);
+  const [deleteReason, setDeleteReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const toggleMember = (uid: string) => {
@@ -175,6 +186,34 @@ function ProjectFormModalInner({
       onClose();
     } catch {
       setError("Failed to delete project");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRequestDelete = async () => {
+    if (!project) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/project-approvals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          reason: deleteReason.trim() || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "Failed to submit delete approval request");
+        return;
+      }
+      onSaved();
+      onApprovalRequested?.();
+      onClose();
+    } catch {
+      setError("Failed to submit delete approval request");
     } finally {
       setSaving(false);
     }
@@ -290,9 +329,51 @@ function ProjectFormModalInner({
           <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
             {project ? (
               !isAdmin ? (
-                <span className="text-[11px] text-[var(--text-muted)]">
-                  {t.projects.adminOnlyDeleteNote}
-                </span>
+                pendingDeleteRequest ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--warn-bg)] border border-[var(--warn-stroke)] text-[var(--warn)] text-[11px] font-semibold">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>
+                      {t.projects.pendingApprovalBadge} ({pendingDeleteRequest.requestedBy.name})
+                    </span>
+                  </span>
+                ) : requestDeleteOpen ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={deleteReason}
+                      onChange={(e) => setDeleteReason(e.target.value)}
+                      placeholder={t.projects.deleteReasonPlaceholder}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] w-56 focus:outline-none focus:border-[var(--brand)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleRequestDelete}
+                      disabled={saving}
+                      className="px-3 py-1.5 rounded-full bg-[var(--err)] text-white dark:text-[#161A26] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {t.projects.submitDeleteRequest}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRequestDeleteOpen(false);
+                        setDeleteReason("");
+                      }}
+                      className="px-2.5 py-1.5 rounded-full text-xs text-[var(--text-muted)] cursor-pointer"
+                    >
+                      {t.common.cancel}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setRequestDeleteOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--err-bg)] border border-[var(--err-stroke)] text-[var(--err)] text-xs font-semibold cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{t.projects.requestDelete}</span>
+                  </button>
+                )
               ) : confirmDelete ? (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <input
