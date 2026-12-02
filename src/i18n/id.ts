@@ -366,6 +366,8 @@ export const id = {
     extendProjectEndDesc: "Target selesai tugas ini melebihi target selesai proyek induknya. Perbarui otomatis target selesai proyek agar mengikuti tugas ini?",
     extendProjectAndSave: "Perbarui Proyek & Simpan Tugas",
     saveTaskOnly: "Simpan Tugas Saja",
+    approveDeleteModalTitle: "Setujui & Hapus Proyek?",
+    approveDeleteModalDesc: "Tindakan ini akan menghapus proyek beserta seluruh tugas di dalamnya secara permanen.",
   },
   settings: {
     tabProfile: "Profil Saya",

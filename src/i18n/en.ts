@@ -364,6 +364,8 @@ export interface I18nDict {
     readonly extendProjectEndDesc: string;
     readonly extendProjectAndSave: string;
     readonly saveTaskOnly: string;
+    readonly approveDeleteModalTitle: string;
+    readonly approveDeleteModalDesc: string;
   };
   readonly settings: {
     readonly tabProfile: string;
@@ -820,6 +822,8 @@ export const en = {
     extendProjectEndDesc: "This task target date exceeds the parent project end date. Automatically update the project end date as well?",
     extendProjectAndSave: "Update Project & Save Task",
     saveTaskOnly: "Save Task Only",
+    approveDeleteModalTitle: "Approve & Delete Project?",
+    approveDeleteModalDesc: "This will permanently delete the project and all tasks inside it.",
   },
   settings: {
     tabProfile: "My Profile",

@@ -51,16 +51,61 @@ describe("Project Delete Approval Helpers", () => {
       },
     });
 
-    await prisma.task.create({
+    const task = await prisma.task.create({
       data: {
         projectId: project.id,
         userId: staff.id,
         title: "Approval Test Task",
         priority: "Normal",
+        status: "Ongoing",
+        startDate: new Date("2026-12-01T00:00:00Z"),
+        endDate: new Date("2026-12-02T00:00:00Z"),
+        executors: { create: [{ userId: staff.id }] },
+        timeLogs: {
+          create: [
+            {
+              userId: staff.id,
+              startTime: new Date("2026-12-01T01:00:00Z"),
+              endTime: null,
+              source: "AUTO",
+            },
+          ],
+        },
+      },
+    });
+
+    // Attach external orphan child task + self-replying comments + project member
+    const externalTask = await prisma.task.create({
+      data: {
+        projectId: null,
+        parentId: task.id,
+        userId: staff.id,
+        title: "Cross-Project Orphan Child",
+        priority: "Normal",
         status: "Not Started",
         startDate: new Date("2026-12-01T00:00:00Z"),
         endDate: new Date("2026-12-02T00:00:00Z"),
       },
+    });
+
+    const parentComment = await prisma.comment.create({
+      data: {
+        taskId: task.id,
+        userId: staff.id,
+        content: "Parent comment",
+      },
+    });
+    await prisma.comment.create({
+      data: {
+        taskId: task.id,
+        userId: admin.id,
+        replyToId: parentComment.id,
+        content: "Reply comment",
+      },
+    });
+
+    await prisma.projectMember.create({
+      data: { projectId: project.id, userId: staff.id },
     });
 
     const reqRow = await prisma.projectApprovalRequest.create({
@@ -87,6 +132,9 @@ describe("Project Delete Approval Helpers", () => {
       const deletedProj = await prisma.project.findUnique({ where: { id: project.id } });
       expect(deletedProj).toBeNull();
 
+      const survivingExternal = await prisma.task.findUnique({ where: { id: externalTask.id } });
+      expect(survivingExternal?.parentId).toBeNull();
+
       const updatedReq = await prisma.projectApprovalRequest.findUnique({
         where: { id: reqRow.id },
       });
@@ -99,6 +147,7 @@ describe("Project Delete Approval Helpers", () => {
       await prisma.auditLog.deleteMany({
         where: { entityType: "Project", entityId: project.id },
       });
+      await prisma.task.deleteMany({ where: { id: externalTask.id } });
       await prisma.task.deleteMany({ where: { projectId: project.id } });
       await prisma.project.deleteMany({ where: { id: project.id } });
     }

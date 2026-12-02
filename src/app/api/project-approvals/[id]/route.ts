@@ -75,15 +75,19 @@ export async function PATCH(
       }
 
       if (existing.requestedById !== auth.user.id) {
-        await prisma.notification.create({
-          data: {
-            userId: existing.requestedById,
-            title: "Project Delete Approved",
-            message: `${auth.user.name} approved deleting project "${existing.projectName}".`,
-            type: "SYSTEM",
-            link: "/projects?view=approvals",
-          },
-        });
+        try {
+          await prisma.notification.create({
+            data: {
+              userId: existing.requestedById,
+              title: "Project Delete Approved",
+              message: `${auth.user.name} approved deleting project "${existing.projectName}".`,
+              type: "SYSTEM",
+              link: "/projects?view=approvals",
+            },
+          });
+        } catch (notifError) {
+          console.warn("Approval notification skipped:", notifError);
+        }
       }
 
       await logSettingsAudit({
@@ -109,17 +113,21 @@ export async function PATCH(
       });
 
       if (existing.requestedById !== auth.user.id) {
-        await prisma.notification.create({
-          data: {
-            userId: existing.requestedById,
-            title: "Project Delete Rejected",
-            message: `${auth.user.name} rejected deleting project "${existing.projectName}"${
-              reviewNote ? ` (${reviewNote})` : ""
-            }.`,
-            type: "SYSTEM",
-            link: "/projects?view=approvals",
-          },
-        });
+        try {
+          await prisma.notification.create({
+            data: {
+              userId: existing.requestedById,
+              title: "Project Delete Rejected",
+              message: `${auth.user.name} rejected deleting project "${existing.projectName}"${
+                reviewNote ? ` (${reviewNote})` : ""
+              }.`,
+              type: "SYSTEM",
+              link: "/projects?view=approvals",
+            },
+          });
+        } catch (notifError) {
+          console.warn("Rejection notification skipped:", notifError);
+        }
       }
 
       await logSettingsAudit({
@@ -153,8 +161,16 @@ export async function PATCH(
     return NextResponse.json(updated);
   } catch (error) {
     console.error("Failed to review project approval request:", error);
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code || "")
+        : "";
     return NextResponse.json(
-      { error: "Failed to review approval request" },
+      {
+        error: code
+          ? `Failed to review approval request (${code})`
+          : "Failed to review approval request",
+      },
       { status: 500 }
     );
   }

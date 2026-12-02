@@ -30,28 +30,43 @@ export default function ProjectApprovalsView({
   const { locale, t } = useI18n();
   const [filter, setFilter] = useState<"PENDING" | "ALL">("PENDING");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmApproveId, setConfirmApproveId] = useState<string | null>(null);
+  const [confirmApproveReq, setConfirmApproveReq] = useState<ProjectApprovalRequestRecord | null>(
+    null
+  );
   const [notesById, setNotesById] = useState<Record<string, string>>({});
+  const [optimisticById, setOptimisticById] = useState<
+    Record<string, ProjectApprovalRequestRecord["status"]>
+  >({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const mergedRequests = useMemo(
+    () =>
+      requests.map((r) =>
+        optimisticById[r.id] && r.status === "PENDING"
+          ? { ...r, status: optimisticById[r.id] }
+          : r
+      ),
+    [requests, optimisticById]
+  );
 
   const counts = useMemo(() => {
     let pending = 0;
     let approved = 0;
     let rejected = 0;
-    requests.forEach((r) => {
+    mergedRequests.forEach((r) => {
       if (r.status === "PENDING") pending += 1;
       else if (r.status === "APPROVED") approved += 1;
       else if (r.status === "REJECTED") rejected += 1;
     });
     return { pending, approved, rejected };
-  }, [requests]);
+  }, [mergedRequests]);
 
   const visibleRequests = useMemo(() => {
     if (filter === "PENDING") {
-      return requests.filter((r) => r.status === "PENDING");
+      return mergedRequests.filter((r) => r.status === "PENDING");
     }
-    return requests;
-  }, [requests, filter]);
+    return mergedRequests;
+  }, [mergedRequests, filter]);
 
   const handleDecision = async (id: string, decision: "APPROVE" | "REJECT") => {
     setBusyId(id);
@@ -70,7 +85,11 @@ export default function ProjectApprovalsView({
         setErrorMsg(json.error || "Failed to review approval request");
         return;
       }
-      setConfirmApproveId(null);
+      setOptimisticById((prev) => ({
+        ...prev,
+        [id]: decision === "APPROVE" ? "APPROVED" : "REJECTED",
+      }));
+      setConfirmApproveReq(null);
       onChanged(
         decision === "APPROVE" ? t.projects.statusApproved : t.projects.statusRejected
       );
@@ -281,47 +300,23 @@ export default function ProjectApprovalsView({
                           className="flex-1 px-3 py-1.5 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--brand)]"
                         />
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {confirmApproveId === req.id ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleDecision(req.id, "APPROVE")}
-                                disabled={isBusy}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--err)] text-white dark:text-[#161A26] text-xs font-semibold cursor-pointer disabled:opacity-50"
-                              >
-                                {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                <span>{t.projects.confirmApproveDelete}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmApproveId(null)}
-                                disabled={isBusy}
-                                className="px-3 py-1.5 rounded-full text-xs text-[var(--text-muted)] cursor-pointer"
-                              >
-                                {t.common.cancel}
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleDecision(req.id, "REJECT")}
-                                disabled={isBusy}
-                                className="px-3.5 py-1.5 rounded-full border border-[var(--border-strong)] text-xs font-semibold text-[var(--text-ink2)] hover:text-[var(--text-ink)] cursor-pointer disabled:opacity-50"
-                              >
-                                {t.projects.rejectRequest}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmApproveId(req.id)}
-                                disabled={isBusy}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--err)] text-white dark:text-[#161A26] text-xs font-semibold cursor-pointer disabled:opacity-50"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>{t.projects.approveAndDelete}</span>
-                              </button>
-                            </>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDecision(req.id, "REJECT")}
+                            disabled={isBusy}
+                            className="px-3.5 py-1.5 rounded-full border border-[var(--border-strong)] text-xs font-semibold text-[var(--text-ink2)] hover:text-[var(--text-ink)] cursor-pointer disabled:opacity-50"
+                          >
+                            {t.projects.rejectRequest}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmApproveReq(req)}
+                            disabled={isBusy}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--err)] text-white dark:text-[#161A26] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{t.projects.approveAndDelete}</span>
+                          </button>
                         </div>
                       </>
                     ) : canCancel ? (
@@ -341,6 +336,55 @@ export default function ProjectApprovalsView({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {confirmApproveReq && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl shadow-2xl p-5 space-y-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-[var(--err)]">
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <h3 className="font-heading font-bold text-sm sm:text-base text-[var(--text-ink)]">
+                  {t.projects.approveDeleteModalTitle}
+                </h3>
+              </div>
+              <p className="text-xs text-[var(--text-ink2)] leading-relaxed">
+                {t.projects.approveDeleteModalDesc}
+              </p>
+              <div className="p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1 text-xs">
+                <div className="font-bold text-[var(--text-ink)] truncate">
+                  {confirmApproveReq.projectName}
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)] font-mono-code">
+                  {confirmApproveReq.project?._count?.tasks ?? 0} {t.projects.tasksLinkedLabel} ·{" "}
+                  {t.projects.requestedByLabel}: {confirmApproveReq.requestedBy.name}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setConfirmApproveReq(null)}
+                disabled={busyId === confirmApproveReq.id}
+                className="px-3.5 py-1.5 rounded-full border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-ink2)] cursor-pointer disabled:opacity-50"
+              >
+                {t.common.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDecision(confirmApproveReq.id, "APPROVE")}
+                disabled={busyId === confirmApproveReq.id}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[var(--err)] text-white dark:text-[#161A26] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {busyId === confirmApproveReq.id && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                <span>{t.projects.confirmApproveDelete}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
